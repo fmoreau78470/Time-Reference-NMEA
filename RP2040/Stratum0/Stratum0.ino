@@ -9,6 +9,10 @@
 // --- CONFIGURATION ---
 const int PPS_PIN = 2;       // Le fil PPS du GPS va sur GP2 (Pin 3)
 
+// Version du firmware : publiée dans le numéro de série USB (TRN-FW-x.y.z)
+// et lue par l'application Windows pour détecter les firmwares obsolètes.
+const char* FW_VERSION = "1.4.1";
+
 // Objet USB CDC standard
 Adafruit_USBD_CDC GpsUSB;
 
@@ -100,6 +104,10 @@ void flushPendingRmc() {
 }
 
 void setup() {
+    // Publication de la version du firmware dans le numéro de série USB
+    // (lisible par l'application Windows via WMI, même quand le port COM est occupé par ntpd)
+    USBDevice.setSerialNumber(String("TRN-FW-") + FW_VERSION);
+
     // Initialisation du port USB
     GpsUSB.begin(115200);
     
@@ -111,7 +119,7 @@ void setup() {
     attachInterrupt(digitalPinToInterrupt(PPS_PIN), on_pps_signal, RISING);
 
     // Message de démarrage
-    if (GpsUSB) GpsUSB.println("RP2040 Stratum 0 : Mode PPS Aligned (+1s fix)");
+    if (GpsUSB) GpsUSB.println("RP2040 Stratum 0 v" + String(FW_VERSION) + " : Mode PPS Aligned (+1s fix)");
 }
 
 void loop() {

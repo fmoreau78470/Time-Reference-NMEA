@@ -20,6 +20,7 @@ namespace TimeReference.App;
 public partial class MainWindow : Window
 {
     private readonly ConfigService _configService = null!;
+    private readonly FirmwareVersionService _firmwareVersionService = new();
     private AppConfig _config = null!;
     private DispatcherTimer _ntpStatusTimer = null!;
     private DispatcherTimer _ntpQualityTimer = null!;
@@ -217,6 +218,9 @@ public partial class MainWindow : Window
             // Stratégie de configuration initiale (Détection PC Vierge / Incohérence)
             await CheckAndEnforceNtpConfigAsync();
 
+            // Vérification de la version du firmware RP2040 (information non bloquante)
+            await CheckFirmwareVersionAsync();
+
             // Application du réglage "Toujours au premier plan" après le chargement
             this.Topmost = _config.MiniModeAlwaysOnTop;
         }
@@ -346,6 +350,41 @@ public partial class MainWindow : Window
         {
             Logger.Error($"Echec de la configuration automatique : {ex.Message}");
             MessageBox.Show(string.Format(TranslationManager.Instance["MSG_AUTO_CONFIG_FAILED"], ex.Message), TranslationManager.Instance["TITLE_AUTO_CONFIG_ERROR"], MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>
+    /// Vérifie la version du firmware RP2040 via son numéro de série USB et
+    /// informe l'utilisateur s'il doit être mis à jour. Ne bloque jamais le démarrage.
+    /// </summary>
+    private async Task CheckFirmwareVersionAsync()
+    {
+        try
+        {
+            var firmware = await Task.Run(() => _firmwareVersionService.GetConnectedFirmware());
+
+            if (firmware == null || firmware.Version == null)
+            {
+                Logger.Warning($"Version du firmware inconnue (RP2040 non détecté ou firmware antérieur à v{FirmwareVersionService.ExpectedMinimumVersion}). Mise à jour du firmware recommandée.");
+                MessageBox.Show(string.Format(TranslationManager.Instance["FW_UNKNOWN_MSG"], FirmwareVersionService.ExpectedMinimumVersion),
+                    TranslationManager.Instance["FW_UPDATE_TITLE"], MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (FirmwareVersionService.IsOutdated(firmware.Version))
+            {
+                Logger.Warning($"Firmware RP2040 v{firmware.Version} détecté (port {firmware.PortName ?? "?"}) : v{FirmwareVersionService.ExpectedMinimumVersion} ou supérieure requise. Mise à jour du firmware nécessaire.");
+                MessageBox.Show(string.Format(TranslationManager.Instance["FW_OUTDATED_MSG"], firmware.Version, FirmwareVersionService.ExpectedMinimumVersion),
+                    TranslationManager.Instance["FW_UPDATE_TITLE"], MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            Logger.Info($"Firmware RP2040 v{firmware.Version} détecté (port {firmware.PortName ?? "?"}) : à jour.");
+        }
+        catch (Exception ex)
+        {
+            // La vérification du firmware ne doit jamais empêcher l'application de démarrer
+            Logger.Warning($"Vérification de la version du firmware impossible : {ex.Message}");
         }
     }
 

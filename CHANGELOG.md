@@ -2,6 +2,12 @@
 
 Tous les changements notables de ce projet sont documentés dans ce fichier.
 
+## [1.4.1] - 2026-12-12
+
+### Fonctionnalités
+
+- **Vérification de la version du firmware** : le firmware RP2040 publie désormais sa version dans le numéro de série USB (`TRN-FW-x.y.z`, lisible via WMI même quand ntpd occupe le port COM). Au démarrage, l'application compare cette version au minimum requis et avertit l'utilisateur (fenêtre + log) si le firmware est obsolète ou d'une version indéterminable : mise à jour du firmware nécessaire.
+
 ## [1.4.0] - 2026-12-12
 
 ### Corrections critiques

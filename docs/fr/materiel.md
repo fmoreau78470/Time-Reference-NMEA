@@ -132,3 +132,11 @@ Le firmware traite désormais les trames RMC de **tous les talkers GNSS** (`$GPR
 ### Filet de sécurité PPS (v1.4.0)
 
 Si le fil PPS est défectueux ou débranché, la trame RMC était auparavant retenue indéfiniment : le PC ne recevait plus aucune heure sans le signaler. Depuis la v1.4.0, la trame est envoyée après 1,5 s sans front PPS. L'alignement exact peut être perdu (l'heure ne repose plus que sur le flux série), mais le flux d'heure reste vivant et la panne est immédiatement visible côté PC.
+
+### Vérification automatique de la version du firmware (v1.4.1)
+
+Le firmware publie sa version dans le **numéro de série USB** sous la forme `TRN-FW-x.y.z` (visible dans le Gestionnaire de périphériques). L'application lit ce numéro via WMI au démarrage — même quand le port COM est occupé par `ntpd` — et le compare à la version minimale attendue :
+
+- **Firmware à jour** : information enregistrée dans les logs.
+- **Firmware obsolète** : une fenêtre d'avertissement invite à reflasher le firmware (le mode PPS aligné et l'analyse IQT peuvent être incorrects avec un ancien firmware).
+- **Version indéterminable** (RP2040 non détecté, ou firmware antérieur à v1.4.1 qui ne publiait pas sa version) : avertissement conseillant la mise à jour du firmware.

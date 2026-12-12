@@ -136,3 +136,11 @@ The firmware now handles RMC frames from **all GNSS talkers** (`$GPRMC`, `$GNRMC
 ### PPS failsafe (v1.4.0)
 
 If the PPS wire is defective or unplugged, the RMC frame was previously held forever: the PC stopped receiving any time without any warning. Since v1.4.0, the frame is sent after 1.5 s without a PPS edge. Exact alignment may be lost (time then relies on the serial stream only), but the time flow stays alive and the failure is immediately visible on the PC side.
+
+### Automatic firmware version check (v1.4.1)
+
+The firmware publishes its version in the **USB serial number** as `TRN-FW-x.y.z` (visible in Device Manager). The application reads this number via WMI at startup — even while `ntpd` holds the COM port — and compares it with the minimum expected version:
+
+- **Up-to-date firmware**: recorded in the application logs.
+- **Outdated firmware**: a warning dialog asks the user to re-flash the firmware (aligned PPS mode and IQT analysis may be incorrect with an older firmware).
+- **Version undeterminable** (RP2040 not detected, or firmware older than v1.4.1 which did not report its version): a warning recommends updating the firmware.

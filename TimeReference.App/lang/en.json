@@ -55,7 +55,7 @@
   "MSG_LOGS_OPEN_ERROR": "Unable to open logs:\n{0}\n\nDetail: {1}",
   "TITLE_CRITICAL_ERROR": "Critical Error",
   "MSG_IQT_STOP_NTP_CONFIRM": "Signal quality analysis requires exclusive access to the serial port.\nThe NTP service must be stopped temporarily.\n\nDo you want to stop the NTP service and continue?",
-  "TITLE_CONFIRMATION": "Confirmation Required",
+  "TITLE_CONFIRMATION": "Confirmation",
   "STATUS_DISCONNECTED_IQT": "Disconnected (Required for IQT)",
   "MODE_UTC": "UTC",
   "MODE_LOCAL": "Local",
@@ -88,6 +88,7 @@
   "MSG_INVALID_URL": "Invalid URL.",
   "MSG_INVALID_BAUD": "The baud rate value is not valid.",
   "MSG_INVALID_FUDGE": "The fudge value is not valid.",
+  "FW_UPDATE_TITLE": "Firmware update",
   "MSG_LINK_ERROR": "Unable to open link: {0}",
   "DLG_NTP_FILE_TITLE": "Select ntp.conf file",
   "CALIB_TITLE": "Delay Compensation Calibration",
@@ -226,5 +227,6 @@
   "MSG_DELETE_CURRENT_LOG_ERROR": "Cannot delete current log file.",
   "TITLE_WARNING": "Warning",
   "MSG_CONFIRM_DELETE": "Delete {0}?",
-  "TITLE_CONFIRMATION": "Confirmation"
+  "FW_OUTDATED_MSG": "The detected RP2040 firmware (v{0}) is older than the required version (v{1}).\\n\\nPlease flash the latest firmware, otherwise operation (aligned PPS mode, IQT) may be incorrect.",
+  "FW_UNKNOWN_MSG": "The RP2040 firmware version could not be determined (RP2040 not detected, or firmware older than v{0} which does not report its version).\\n\\nA firmware update is recommended."
 }

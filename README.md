@@ -67,12 +67,13 @@ Une documentation complète est disponible pour vous guider pas à pas :
 
 👉 **Accéder à la documentation complète**
 
-## 📰 Nouveautés (v1.4.0)
+## 📰 Nouveautés (v1.4.1)
 
-*   **Heure corrigée du décalage fuseau** : l'heure GPS est désormais traitée en UTC réel (plus de décalage heure d'été/fuseau horaire sur le PC).
-*   **Multi-constellations** : trames `$GNRMC`, `$GLRMC`, `$GARMC`, `$BDRMC` supportées et alignées sur le PPS, côté firmware comme côté application.
-*   **Validation du checksum NMEA** : les trames corrompues ne sont plus utilisées.
-*   **Robustesse** : timeouts sur `ntpq`, plus de gel de l'interface, filet de sécurité si le fil PPS est débranché, configuration sauvegardée de manière atomique.
+*   **Vérification du firmware** : l'application lit la version du firmware RP2040 (numéro de série USB `TRN-FW-x.y.z`) et avertit l'utilisateur si le firmware doit être reflashé.
+*   **Heure corrigée du décalage fuseau** (v1.4.0) : l'heure GPS est désormais traitée en UTC réel (plus de décalage heure d'été/fuseau horaire sur le PC).
+*   **Multi-constellations** (v1.4.0) : trames `$GNRMC`, `$GLRMC`, `$GARMC`, `$BDRMC` supportées et alignées sur le PPS, côté firmware comme côté application.
+*   **Validation du checksum NMEA** (v1.4.0) : les trames corrompues ne sont plus utilisées.
+*   **Robustesse** (v1.4.0) : timeouts sur `ntpq`, plus de gel de l'interface, filet de sécurité si le fil PPS est débranché, configuration sauvegardée de manière atomique.
 *   Le détail complet est dans le [CHANGELOG](CHANGELOG.md).
 
 ## 🏗️ Architecture Technique
