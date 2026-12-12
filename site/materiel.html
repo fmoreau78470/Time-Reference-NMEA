@@ -964,11 +964,12 @@ Les données NMEA (envoyées via TX/RX) fournissent la date et l'heure, mais ave
 <h3 id="filet-de-securite-pps-v140">Filet de sécurité PPS (v1.4.0)</h3>
 <p>Si le fil PPS est défectueux ou débranché, la trame RMC était auparavant retenue indéfiniment : le PC ne recevait plus aucune heure sans le signaler. Depuis la v1.4.0, la trame est envoyée après 1,5 s sans front PPS. L'alignement exact peut être perdu (l'heure ne repose plus que sur le flux série), mais le flux d'heure reste vivant et la panne est immédiatement visible côté PC.</p>
 <h3 id="verification-automatique-de-la-version-du-firmware-v141">Vérification automatique de la version du firmware (v1.4.1)</h3>
-<p>Le firmware publie sa version dans le <strong>numéro de série USB</strong> sous la forme <code>TRN-FW-x.y.z</code> (visible dans le Gestionnaire de périphériques). L'application lit ce numéro via WMI au démarrage — même quand le port COM est occupé par <code>ntpd</code> — et le compare à la version minimale attendue :</p>
+<p>Le firmware publie sa version dans le <strong>numéro de série USB</strong> sous la forme <code>TRN-FW-x.y.z</code> (visible dans le Gestionnaire de périphériques). L'application lit ce numéro via WMI au démarrage — même quand le port COM est occupé par <code>ntpd</code> — et le compare à la version minimale attendue. Trois cas sont distingués :</p>
 <ul>
 <li><strong>Firmware à jour</strong> : information enregistrée dans les logs.</li>
-<li><strong>Firmware obsolète</strong> : une fenêtre d'avertissement invite à reflasher le firmware (le mode PPS aligné et l'analyse IQT peuvent être incorrects avec un ancien firmware).</li>
-<li><strong>Version indéterminable</strong> (RP2040 non détecté, ou firmware antérieur à v1.4.1 qui ne publiait pas sa version) : avertissement conseillant la mise à jour du firmware.</li>
+<li><strong>RP2040 connecté mais firmware ancien</strong> (identifié par son VID USB 2E8A, antérieur à v1.4.1 donc sans version publiée) : avertissement invitant à reflasher le firmware (fichier <code>.uf2</code> disponible sur la page GitHub Releases).</li>
+<li><strong>Firmware obsolète</strong> (version publiée inférieure au minimum requis) : avertissement de reflash — le mode PPS aligné et l'analyse IQT peuvent être incorrects avec un ancien firmware.</li>
+<li><strong>Aucun RP2040 détecté</strong> : simple information invitant à vérifier le câble USB (information aussi visible dans les logs).</li>
 </ul>
 
 

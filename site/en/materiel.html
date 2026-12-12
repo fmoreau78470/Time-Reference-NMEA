@@ -964,11 +964,12 @@ NMEA data (sent via TX/RX) provides date and time, but with variable latency (Ji
 <h3 id="pps-failsafe-v140">PPS failsafe (v1.4.0)</h3>
 <p>If the PPS wire is defective or unplugged, the RMC frame was previously held forever: the PC stopped receiving any time without any warning. Since v1.4.0, the frame is sent after 1.5 s without a PPS edge. Exact alignment may be lost (time then relies on the serial stream only), but the time flow stays alive and the failure is immediately visible on the PC side.</p>
 <h3 id="automatic-firmware-version-check-v141">Automatic firmware version check (v1.4.1)</h3>
-<p>The firmware publishes its version in the <strong>USB serial number</strong> as <code>TRN-FW-x.y.z</code> (visible in Device Manager). The application reads this number via WMI at startup — even while <code>ntpd</code> holds the COM port — and compares it with the minimum expected version:</p>
+<p>The firmware publishes its version in the <strong>USB serial number</strong> as <code>TRN-FW-x.y.z</code> (visible in Device Manager). The application reads this number via WMI at startup — even while <code>ntpd</code> holds the COM port — and compares it with the minimum expected version. Three cases are distinguished:</p>
 <ul>
 <li><strong>Up-to-date firmware</strong>: recorded in the application logs.</li>
-<li><strong>Outdated firmware</strong>: a warning dialog asks the user to re-flash the firmware (aligned PPS mode and IQT analysis may be incorrect with an older firmware).</li>
-<li><strong>Version undeterminable</strong> (RP2040 not detected, or firmware older than v1.4.1 which did not report its version): a warning recommends updating the firmware.</li>
+<li><strong>RP2040 connected but old firmware</strong> (identified by its USB VID 2E8A, older than v1.4.1 so without a published version): a warning asks the user to re-flash the firmware (<code>.uf2</code> file available on the GitHub Releases page).</li>
+<li><strong>Outdated firmware</strong> (published version below the required minimum): a re-flash warning — aligned PPS mode and IQT analysis may be incorrect with an older firmware.</li>
+<li><strong>No RP2040 detected</strong>: simple information asking to check the USB cable (also visible in the logs).</li>
 </ul>
 
 
