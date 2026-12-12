@@ -6,9 +6,42 @@ using System.Runtime.Versioning;
 
 namespace TimeReference.Core.Services
 {
+    /// <summary>
+    /// Résultat de la détection du service NTP :
+    /// Installed = service trouvé, Missing = absence confirmée,
+    /// Unknown = présent mais statut indéterminé (accès refusé, SCM indisponible).
+    /// </summary>
+    public enum ServicePresence
+    {
+        Installed,
+        Missing,
+        Unknown
+    }
+
+    /// <summary>
+    /// État complet du service NTP : présence, statut éventuel et nom réel du service.
+    /// </summary>
+    public readonly struct NtpServiceState
+    {
+        public ServicePresence Presence { get; }
+        public ServiceControllerStatus? Status { get; }
+        public string? ServiceName { get; }
+
+        public NtpServiceState(ServicePresence presence, ServiceControllerStatus? status, string? serviceName)
+        {
+            Presence = presence;
+            Status = status;
+            ServiceName = serviceName;
+        }
+    }
+
     [SupportedOSPlatform("windows")]
     public static class WindowsServiceHelper
     {
+        // Résolution positive uniquement (mise en cache) : si le service n'est
+        // pas trouvé, on réénumère aux appels suivants pour détecter une
+        // installation ultérieure de Meinberg sans redémarrage de l'application.
+        private static string? _cachedNtpServiceName;
         /// <summary>
         /// Redémarre un service Windows donné par son nom (ex: "NTP").
         /// Nécessite des droits d'administrateur.
@@ -63,11 +96,109 @@ namespace TimeReference.Core.Services
                     return service.Status;
                 }
             }
-            catch
+            catch (InvalidOperationException)
             {
-                // Le service n'existe probablement pas
+                // Le service n'existe pas
                 return null;
             }
+            catch
+            {
+                // Accès refusé ou SCM indisponible : on ne peut pas conclure.
+                // Pour le service NTP, utiliser GetNtpServiceState() qui distingue
+                // ces cas ; ici on conserve la sémantique historique (null).
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Détection robuste du service NTP (Meinberg) :
+        /// 1. Énumération des services (droits minimaux, insensible aux DACL
+        ///    restrictives qui font échouer ServiceController.Status) avec
+        ///    correspondance sur le nom (NTP, ntpd) ou l'affichage (Meinberg).
+        /// 2. Ouverture directe du nom canonique en repli.
+        /// Distingue l'absence confirmée d'un statut indéterminé.
+        /// </summary>
+        public static NtpServiceState GetNtpServiceState()
+        {
+            string? name = _cachedNtpServiceName;
+            bool enumerated = name != null;
+
+            if (name == null)
+            {
+                try
+                {
+                    foreach (ServiceController service in ServiceController.GetServices())
+                    {
+                        using (service)
+                        {
+                            if (IsNtpService(service))
+                            {
+                                name = service.ServiceName;
+                                _cachedNtpServiceName = name;
+                                break;
+                            }
+                        }
+                    }
+                    enumerated = true;
+                }
+                catch
+                {
+                    // Énumération impossible (SCM indisponible, droits) :
+                    // on tentera le nom canonique ci-dessous.
+                }
+            }
+
+            if (enumerated && name == null)
+            {
+                // Énumération réussie, aucun service NTP/Meinberg trouvé.
+                return new NtpServiceState(ServicePresence.Missing, null, null);
+            }
+
+            if (name == null)
+            {
+                name = "NTP";
+            }
+
+            try
+            {
+                using (ServiceController service = new ServiceController(name))
+                {
+                    return new NtpServiceState(ServicePresence.Installed, service.Status, name);
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                return new NtpServiceState(ServicePresence.Missing, null, null);
+            }
+            catch
+            {
+                // Service présent mais statut inaccessible (accès refusé, SCM occupé) :
+                // ne surtout pas le signaler comme « non installé ».
+                return new NtpServiceState(ServicePresence.Unknown, null, name);
+            }
+        }
+
+        /// <summary>
+        /// Retourne le nom réel du service NTP résolu (peut différer de "NTP"),
+        /// ou le nom canonique si la résolution n'a rien donné.
+        /// </summary>
+        public static string GetNtpServiceName()
+        {
+            return GetNtpServiceState().ServiceName ?? "NTP";
+        }
+
+        private static bool IsNtpService(ServiceController service)
+        {
+            string serviceName = service.ServiceName ?? string.Empty;
+            if (serviceName.Equals("NTP", StringComparison.OrdinalIgnoreCase) ||
+                serviceName.Equals("ntpd", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            string? displayName = service.DisplayName;
+            return displayName != null &&
+                   displayName.IndexOf("Meinberg", StringComparison.OrdinalIgnoreCase) >= 0;
         }
     }
 }

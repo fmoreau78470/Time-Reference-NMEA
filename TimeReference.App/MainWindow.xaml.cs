@@ -33,6 +33,13 @@ public partial class MainWindow : Window
     private int _healthCheckCounter = 0;
     private ServiceControllerStatus? _lastNtpStatus = null;
     private bool _expectingNtpStateChange = false;
+
+    /// <summary>
+    /// Nom réel du service NTP (résolu une fois par WindowsServiceHelper,
+    /// peut différer de "NTP" selon la version de l'installeur Meinberg).
+    /// </summary>
+    private static string NtpServiceName => WindowsServiceHelper.GetNtpServiceName();
+
     private string _currentTheme = "Light";
     private static Mutex? _mutex = null;
     private DateTime? _lastGpsUtcTime;
@@ -237,12 +244,12 @@ public partial class MainWindow : Window
         {
             await Task.Run(() =>
             {
-                var status = WindowsServiceHelper.GetStatus("NTP");
+                var status = WindowsServiceHelper.GetNtpServiceState().Status;
                 if (status == ServiceControllerStatus.Stopped)
                 {
                     Dispatcher.Invoke(() => Logger.Info("Service NTP arrêté au démarrage. Tentative de lancement..."));
                     _expectingNtpStateChange = true;
-                    WindowsServiceHelper.StartService("NTP");
+                    WindowsServiceHelper.StartService(NtpServiceName);
                 }
             });
         }
@@ -342,7 +349,7 @@ public partial class MainWindow : Window
 
             // Redémarrage du service
             _expectingNtpStateChange = true;
-            await Task.Run(() => WindowsServiceHelper.RestartService("NTP"));
+            await Task.Run(() => WindowsServiceHelper.RestartService(NtpServiceName));
             
             Logger.Info("Configuration NTP appliquée et service redémarré avec succès.");
         }
@@ -448,8 +455,15 @@ public partial class MainWindow : Window
         catch { /* Ignorer si W32Time n'existe pas */ }
 
         // 2. Vérifier si le service NTP existe
-        var ntpStatus = WindowsServiceHelper.GetStatus("NTP");
-        if (ntpStatus == null)
+        // Détection robuste : on ne bloque que si l'absence est CONFIRMÉE.
+        // Un statut indéterminé (accès refusé, SCM indisponible) ne doit pas
+        // être interprété comme « NTP non installé ».
+        var ntpState = WindowsServiceHelper.GetNtpServiceState();
+        if (ntpState.Presence == ServicePresence.Unknown)
+        {
+            Logger.Warning($"Service NTP détecté ({ntpState.ServiceName}) mais statut indéterminé (accès refusé ou SCM indisponible). Poursuite de la vérification.");
+        }
+        else if (ntpState.Presence == ServicePresence.Missing)
         {
             var result = MessageBox.Show(
                 TranslationManager.Instance["MSG_NTP_MISSING"],
@@ -473,7 +487,7 @@ public partial class MainWindow : Window
     {
         // Le gestionnaire de contrôle de services (SCM) peut être lent sous
         // contention : l'interrogation se fait hors du thread UI.
-        var status = await Task.Run(() => WindowsServiceHelper.GetStatus("NTP"));
+        var status = await Task.Run(() => WindowsServiceHelper.GetNtpServiceState().Status);
 
         // Log du changement d'état pour traçabilité (évite le spam)
         if (status != _lastNtpStatus)
@@ -549,7 +563,7 @@ public partial class MainWindow : Window
         { 
             _expectingNtpStateChange = true;
             Logger.Info("ACTION UTILISATEUR : Demande de DÉMARRAGE du service NTP.");
-            WindowsServiceHelper.StartService("NTP"); 
+            WindowsServiceHelper.StartService(NtpServiceName); 
         }
         catch (Exception ex) { _expectingNtpStateChange = false; MessageBox.Show(ex.Message, TranslationManager.Instance["TITLE_ERROR"], MessageBoxButton.OK, MessageBoxImage.Error); Logger.Error(ex.Message); }
     }
@@ -560,7 +574,7 @@ public partial class MainWindow : Window
         { 
             _expectingNtpStateChange = true;
             Logger.Info("ACTION UTILISATEUR : Demande d'ARRÊT du service NTP.");
-            WindowsServiceHelper.StopService("NTP"); 
+            WindowsServiceHelper.StopService(NtpServiceName); 
         }
         catch (Exception ex) { _expectingNtpStateChange = false; MessageBox.Show(ex.Message, TranslationManager.Instance["TITLE_ERROR"], MessageBoxButton.OK, MessageBoxImage.Error); Logger.Error(ex.Message); }
     }
@@ -574,7 +588,7 @@ public partial class MainWindow : Window
             
             BtnRestartNtp.IsEnabled = false;
 
-            await Task.Run(() => WindowsServiceHelper.RestartService("NTP")); 
+            await Task.Run(() => WindowsServiceHelper.RestartService(NtpServiceName)); 
         }
         catch (Exception ex) { _expectingNtpStateChange = false; MessageBox.Show(ex.Message, TranslationManager.Instance["TITLE_ERROR"], MessageBoxButton.OK, MessageBoxImage.Error); Logger.Error(ex.Message); }
         finally
@@ -622,7 +636,7 @@ public partial class MainWindow : Window
                         ntpService.GenerateConfFile(_config);
                         
                         _expectingNtpStateChange = true;
-                        WindowsServiceHelper.RestartService("NTP");
+                        WindowsServiceHelper.RestartService(NtpServiceName);
                         Logger.Info("Paramètres mis à jour et service NTP redémarré.");
                     }
                     else
@@ -707,7 +721,7 @@ public partial class MainWindow : Window
         // Rechargement de la configuration pour être sûr d'avoir les dernières valeurs
 
         // Vérification du service NTP (doit être arrêté pour accès exclusif COM)
-        var status = WindowsServiceHelper.GetStatus("NTP");
+        var status = WindowsServiceHelper.GetNtpServiceState().Status;
         bool ntpStoppedByApp = false;
 
         if (status != ServiceControllerStatus.Stopped && status != null)
@@ -723,7 +737,7 @@ public partial class MainWindow : Window
             try {
                 _expectingNtpStateChange = true;
                 Logger.Info("ACTION UTILISATEUR : Arrêt du NTP pour analyse IQT.");
-                WindowsServiceHelper.StopService("NTP");
+                WindowsServiceHelper.StopService(NtpServiceName);
                 ntpStoppedByApp = true;
             } catch (Exception ex) { _expectingNtpStateChange = false; MessageBox.Show(ex.Message); return; }
         }
@@ -741,7 +755,7 @@ public partial class MainWindow : Window
             try {
                 _expectingNtpStateChange = true;
                 Logger.Info("ACTION UTILISATEUR : Redémarrage automatique du NTP après IQT.");
-                WindowsServiceHelper.StartService("NTP");
+                WindowsServiceHelper.StartService(NtpServiceName);
             } catch (Exception ex) { 
                 _expectingNtpStateChange = false; 
                 Logger.Error($"Erreur redémarrage NTP post-IQT : {ex.Message}");
@@ -1393,7 +1407,7 @@ public partial class MainWindow : Window
                         
                         // Lancement asynchrone pour ne pas bloquer l'UI
                         _expectingNtpStateChange = true;
-                        Task.Run(() => WindowsServiceHelper.RestartService("NTP"));
+                        Task.Run(() => WindowsServiceHelper.RestartService(NtpServiceName));
                     }
                 }
             }
