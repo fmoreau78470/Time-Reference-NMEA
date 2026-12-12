@@ -47,7 +47,7 @@ Le système repose sur la synergie entre trois composants :
 *   **Manuel Logiciel :** Installation, configuration et utilisation de l'application.
 *   **FAQ & Dépannage :** Solutions aux problèmes courants.
 
-## 📰 Version actuelle : 1.4.4
+## 📰 Version actuelle : 1.4.5
 
 Cette version corrige notamment le décalage fuseau de l'heure GPS, ajoute le support des trames multi-constellations (`$GNRMC`, `$GLRMC`...) alignées sur le PPS, renforce la robustesse générale (checksums NMEA, timeouts, filet de sécurité PPS) et **vérifie automatiquement la version du firmware RP2040** au démarrage (avertissement si le firmware doit être reflashé). Le détail des évolutions est disponible dans le [CHANGELOG](https://github.com/fmoreau78470/Time-Reference-NMEA/blob/main/CHANGELOG.md).
 
