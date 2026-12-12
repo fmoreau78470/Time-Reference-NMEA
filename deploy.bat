@@ -186,8 +186,35 @@ exit /b %ERRORLEVEL%
 :STEP_INSTALLER
 echo.
 echo ==========================================
-echo Etape 4 : Compiler l'installateur (Inno Setup)
+echo Etape 4 : Compiler le firmware (PlatformIO) puis l'installateur (Inno Setup)
 echo ==========================================
+REM Compilation du firmware : le UF2 est copie a cote des installateurs et embarque
+REM dans le Setup (le message d'avertissement de l'app pointe vers Stratum0_v<FW>.uf2).
+set "PIO_EXE=%USERPROFILE%\.platformio\penv\Scripts\pio.exe"
+if not exist "%PIO_EXE%" (
+    echo [AVERTISSEMENT] PlatformIO introuvable : le firmware UF2 ne sera pas inclus.
+    goto :STEP_ISCC
+)
+pushd Arduino\Stratum0
+call "%PIO_EXE%" run
+if errorlevel 1 (
+    popd
+    echo [ERREUR] Compilation du firmware echouee.
+    exit /b 1
+)
+for /f "tokens=3" %%a in ('findstr /c:"const char* FW_VERSION" src\Stratum0.cpp') do set "FWV=%%~a"
+set "FWV=%FWV:;=%"
+set "FWV=%FWV:"=%"
+copy /y ".pio\build\waveshare_rp2040_zero\firmware.uf2" "..\..\TimeReference.App\Installer\Stratum0_v%FWV%.uf2" >nul
+if errorlevel 1 (
+    popd
+    echo [ERREUR] Copie du firmware UF2 echouee.
+    exit /b 1
+)
+echo Firmware copie : TimeReference.App\Installer\Stratum0_v%FWV%.uf2
+popd
+
+:STEP_ISCC
 %ISCC% "TimeReference.App\setup.iss"
 exit /b %ERRORLEVEL%
 

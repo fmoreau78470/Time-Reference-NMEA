@@ -23,6 +23,8 @@ Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 Source: "bin\Release\net8.0-windows\win-x64\publish\*"; DestDir: "{app}"; Excludes: "config.json"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "bin\Release\net8.0-windows\win-x64\publish\config.json"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "..\site\*"; DestDir: "{app}\site"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Firmware RP2040 pré-compilé : glisser-déposer ce fichier sur le RP2040 en mode BOOTSEL
+Source: "Installer\Stratum0_v1.4.1.uf2"; DestDir: "{app}\firmware"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Time Reference NMEA"; Filename: "{app}\TimeReference.App.exe"
