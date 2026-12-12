@@ -46,3 +46,10 @@ desktop.ini
 **/packages/*
 !**/packages/repositories.config
 
+
+## --- [SECTION ARTEFACTS DE BUILD / DEPLOIEMENT] ---
+# Compilation PlatformIO du firmware (objets, uf2, libdeps...)
+.pio/
+
+# Installateurs Inno Setup (publies en assets des releases GitHub)
+TimeReference.App/Installer/*.exe
