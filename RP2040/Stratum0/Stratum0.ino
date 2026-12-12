@@ -106,7 +106,9 @@ void flushPendingRmc() {
 void setup() {
     // Publication de la version du firmware dans le numéro de série USB
     // (lisible par l'application Windows via WMI, même quand le port COM est occupé par ntpd)
-    USBDevice.setSerialNumber(String("TRN-FW-") + FW_VERSION);
+    char serialNumber[32];
+    snprintf(serialNumber, sizeof(serialNumber), "TRN-FW-%s", FW_VERSION);
+    USBDevice.setSerialDescriptor(serialNumber);
 
     // Initialisation du port USB
     GpsUSB.begin(115200);
