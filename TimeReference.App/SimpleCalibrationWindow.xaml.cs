@@ -50,6 +50,8 @@ public partial class SimpleCalibrationWindow : Window
     private bool _isMeasuring = false;
     private bool _isGpsStabilized = false;
     private bool _isNtpModified = false;
+    private bool _isTicking = false;      // Garde de ré-entrée du timer (handler async)
+    private string? _savedGpsLine = null; // Ligne serveur GPS d'origine, pour une restauration fidèle
     
     // Zoom & Pan
     private double _viewMinX = 0;
@@ -78,7 +80,9 @@ public partial class SimpleCalibrationWindow : Window
 
     private void Log(string message)
     {
-        Dispatcher.Invoke(() => 
+        // BeginInvoke : ne bloque jamais le thread appelant (un Invoke peut
+        // geler le thread série/appelant si l'UI est occupée)
+        Dispatcher.BeginInvoke(() =>
         {
             TxtLogs.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}\n");
             TxtLogs.ScrollToEnd();
@@ -131,7 +135,21 @@ public partial class SimpleCalibrationWindow : Window
         // 3. Démarrage du Timer (Vérification toutes les 10s)
         _timer = new DispatcherTimer();
         _timer.Interval = TimeSpan.FromSeconds(10);
-        _timer.Tick += async (s, args) => await Timer_TickAsync();
+        _timer.Tick += async (s, args) =>
+        {
+            // Garde de ré-entrée : un cycle (ntpq + redémarrage NTP) peut durer
+            // plus de 10 s et les exécutions se chevauchaient sinon.
+            if (_isTicking) return;
+            _isTicking = true;
+            try
+            {
+                await Timer_TickAsync();
+            }
+            finally
+            {
+                _isTicking = false;
+            }
+        };
         _timer.Start();
 
         LblStatus.Text = TranslationManager.Instance["STATUS_ANALYSIS_RUNNING"];
@@ -446,6 +464,10 @@ public partial class SimpleCalibrationWindow : Window
         }
         else if (_isNtpModified) // If not running but still modified (e.g. error)
         {
+            // On marque la restauration comme faite AVANT l'opération : si
+            // ntp.conf a disparu entre-temps, ModifyNtpConfigAsync ne fait rien
+            // et on bouclerait sinon indéfiniment sur e.Cancel/Close().
+            _isNtpModified = false;
             e.Cancel = true;
             IsEnabled = false;
             await ModifyNtpConfigAsync(false);
@@ -709,6 +731,9 @@ public partial class SimpleCalibrationWindow : Window
                             {
                                 if (lines[i].Contains("prefer"))
                                 {
+                                    // Mémorise la ligne d'origine pour une restauration
+                                    // fidèle (un "noselect" préexistant doit le rester)
+                                    _savedGpsLine = lines[i];
                                     lines[i] = lines[i].Replace("prefer true", "noselect").Replace("prefer", "noselect");
                                     modified = true;
                                 }
@@ -717,7 +742,16 @@ public partial class SimpleCalibrationWindow : Window
                             {
                                 if (lines[i].Contains("noselect"))
                                 {
-                                    lines[i] = lines[i].Replace("noselect", "prefer");
+                                    if (_savedGpsLine != null)
+                                    {
+                                        // Restauration exacte de l'état d'origine
+                                        lines[i] = _savedGpsLine;
+                                        _savedGpsLine = null;
+                                    }
+                                    else
+                                    {
+                                        lines[i] = lines[i].Replace("noselect", "prefer");
+                                    }
                                     modified = true;
                                 }
                             }

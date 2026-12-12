@@ -67,6 +67,14 @@ Complete documentation is available to guide you step by step:
 
 👉 **Access full documentation**
 
+## 📰 What's New (v1.4.0)
+
+*   **Timezone offset fixed**: GPS time is now handled as true UTC (no more DST/timezone offset on the PC).
+*   **Multi-constellation**: `$GNRMC`, `$GLRMC`, `$GARMC`, `$BDRMC` frames are supported and PPS-aligned, both in the firmware and the application.
+*   **NMEA checksum validation**: corrupted frames are no longer used.
+*   **Robustness**: timeouts on `ntpq`, no more UI freezes, failsafe if the PPS wire is unplugged, atomic config saving.
+*   Full details in the [CHANGELOG](CHANGELOG.md).
+
 ## 🏗️ Technical Architecture
 
 *   **Firmware (RP2040):** C++ / Arduino. "Time Adder" algorithm to align the NMEA frame with the PPS signal.

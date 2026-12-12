@@ -47,6 +47,10 @@ Le système repose sur la synergie entre trois composants :
 *   **Manuel Logiciel :** Installation, configuration et utilisation de l'application.
 *   **FAQ & Dépannage :** Solutions aux problèmes courants.
 
+## 📰 Version actuelle : 1.4.0
+
+Cette version corrige notamment le décalage fuseau de l'heure GPS, ajoute le support des trames multi-constellations (`$GNRMC`, `$GLRMC`...) alignées sur le PPS, et renforce la robustesse générale (checksums NMEA, timeouts, filet de sécurité PPS). Le détail des évolutions est disponible dans le [CHANGELOG](https://github.com/fmoreau78470/Time-Reference-NMEA/blob/main/CHANGELOG.md).
+
 ---
 
 ## ❤️ Soutenir le projet

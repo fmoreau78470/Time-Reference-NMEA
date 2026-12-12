@@ -9,7 +9,22 @@ namespace TimeReference.Core.Services
     public class TranslationManager : INotifyPropertyChanged
     {
         private static TranslationManager? _instance;
-        public static TranslationManager Instance => _instance ??= new TranslationManager();
+        private static readonly object InstanceLock = new();
+
+        public static TranslationManager Instance
+        {
+            get
+            {
+                if (_instance == null)
+                {
+                    lock (InstanceLock)
+                    {
+                        _instance ??= new TranslationManager();
+                    }
+                }
+                return _instance;
+            }
+        }
 
         private Dictionary<string, string> _translations = new();
 
@@ -22,22 +37,20 @@ namespace TimeReference.Core.Services
         public void LoadLanguage(string cultureCode)
         {
             CurrentLanguage = cultureCode;
-            var dict = new Dictionary<string, string>();
+            var dict = LoadDictionary(cultureCode);
 
-            // Chemin : TimeReference.App/bin/Debug/netX.X/lang/fr.json
-            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lang", $"{cultureCode}.json");
-            
-            if (File.Exists(path))
+            if (dict.Count == 0)
             {
-                try
+                // Fallback : langue de secours plutôt qu'une interface entière en #CLÉ#
+                foreach (var fallback in new[] { "en", "fr" })
                 {
-                    string json = File.ReadAllText(path);
-                    var loaded = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
-                    if (loaded != null) dict = loaded;
-                }
-                catch (Exception)
-                {
-                    // En cas d'erreur de parsing, on reste vide (ou on loggue)
+                    if (fallback == cultureCode) continue;
+                    dict = LoadDictionary(fallback);
+                    if (dict.Count > 0)
+                    {
+                        Logger.Warning($"Fichier de langue '{cultureCode}' introuvable ou invalide : repli sur '{fallback}'.");
+                        break;
+                    }
                 }
             }
 
@@ -45,6 +58,29 @@ namespace TimeReference.Core.Services
             
             // Notifie l'interface que TOUTES les propriétés (indexeur) ont changé
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+        }
+
+        private static Dictionary<string, string> LoadDictionary(string cultureCode)
+        {
+            // Chemin : TimeReference.App/bin/Debug/netX.X/lang/fr.json
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lang", $"{cultureCode}.json");
+
+            if (!File.Exists(path))
+            {
+                return new Dictionary<string, string>();
+            }
+
+            try
+            {
+                string json = File.ReadAllText(path);
+                var loaded = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+                return loaded ?? new Dictionary<string, string>();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warning($"Erreur de lecture du fichier de langue {cultureCode}.json : {ex.Message}");
+                return new Dictionary<string, string>();
+            }
         }
 
         // Indexeur pour le Binding : Text="{Binding [KEY], Source={x:Static ...}}"

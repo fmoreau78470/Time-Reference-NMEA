@@ -86,6 +86,8 @@
   "MSG_CONFIG_LOAD_ERROR": "Error loading config: {0}",
   "MSG_SAVE_ERROR": "Error saving: {0}",
   "MSG_INVALID_URL": "Invalid URL.",
+  "MSG_INVALID_BAUD": "The baud rate value is not valid.",
+  "MSG_INVALID_FUDGE": "The fudge value is not valid.",
   "MSG_LINK_ERROR": "Unable to open link: {0}",
   "DLG_NTP_FILE_TITLE": "Select ntp.conf file",
   "CALIB_TITLE": "Delay Compensation Calibration",

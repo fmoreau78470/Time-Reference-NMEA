@@ -86,6 +86,8 @@
   "MSG_CONFIG_LOAD_ERROR": "Erreur chargement config : {0}",
   "MSG_SAVE_ERROR": "Erreur sauvegarde : {0}",
   "MSG_INVALID_URL": "L'URL n'est pas valide.",
+  "MSG_INVALID_BAUD": "La valeur du débit (baud rate) n'est pas valide.",
+  "MSG_INVALID_FUDGE": "La valeur de la compensation (fudge) n'est pas valide.",
   "MSG_LINK_ERROR": "Impossible d'ouvrir le lien : {0}",
   "DLG_NTP_FILE_TITLE": "Sélectionner le fichier ntp.conf",
   "CALIB_TITLE": "Etalonnage de la compensation du retard",

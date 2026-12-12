@@ -77,7 +77,9 @@ namespace TimeReference.App
 
                 string? remoteNtp = await ntpService.GetLatestMeinbergVersionAsync(config.MeinbergUrl);
                 
-                Dispatcher.Invoke(() => 
+                // BeginInvoke : la vérification peut se terminer après la fermeture du
+                // splash ; un Invoke bloquant ne ferait qu'attendre inutilement.
+                await Dispatcher.BeginInvoke(() => 
                 {
                     // 1. Mise à jour Application
                     if (!string.IsNullOrEmpty(latestAppTag))

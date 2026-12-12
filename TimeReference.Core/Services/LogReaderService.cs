@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using TimeReference.Core.Models;
@@ -22,7 +23,8 @@ namespace TimeReference.Core.Services
         public List<LogEntry> ReadLog(string filename)
         {
             var entries = new List<LogEntry>();
-            string path = Path.Combine(_logDir, filename);
+            // Validation défensive : on n'accepte qu'un nom de fichier simple (pas de chemin)
+            string path = Path.Combine(_logDir, Path.GetFileName(filename));
             
             if (!File.Exists(path)) return entries;
 
@@ -35,7 +37,8 @@ namespace TimeReference.Core.Services
                     if (line.Length > 23 && line[4] == '-' && line[19] == ' ')
                     {
                         var entry = new LogEntry();
-                        if (DateTime.TryParse(line.Substring(0, 19), out DateTime dt))
+                        if (DateTime.TryParseExact(line.Substring(0, 19), "yyyy-MM-dd HH:mm:ss",
+                            CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dt))
                             entry.Timestamp = dt;
 
                         int levelEnd = line.IndexOf(']', 21);
@@ -59,7 +62,8 @@ namespace TimeReference.Core.Services
 
         public void DeleteLog(string filename)
         {
-            string path = Path.Combine(_logDir, filename);
+            // Validation défensive : on n'accepte qu'un nom de fichier simple (pas de chemin)
+            string path = Path.Combine(_logDir, Path.GetFileName(filename));
             if (File.Exists(path)) File.Delete(path);
         }
     }

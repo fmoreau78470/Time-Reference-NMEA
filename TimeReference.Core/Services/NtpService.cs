@@ -59,6 +59,12 @@ public class NtpService
         else if (config.BaudRate == 38400) mode = 49;
         else if (config.BaudRate == 57600) mode = 65;
         else if (config.BaudRate == 115200) mode = 81;
+        else
+        {
+            // Valeur hors liste : le driver NMEA restera à 4800, on le signale
+            // plutôt que de générer silencieusement une configuration fausse.
+            Logger.Warning($"Baud rate non supporté par le driver NMEA ({config.BaudRate}) : le mode 4800 sera utilisé.");
+        }
 
         // Génération du bloc serveurs
         var sbServers = new StringBuilder();
@@ -104,6 +110,7 @@ public class NtpService
         {
             return port;
         }
+        Logger.Warning($"Nom de port COM non reconnu ({portName}) : COM1 utilisé par défaut dans ntp.conf.");
         return 1; // Fallback
     }
 }

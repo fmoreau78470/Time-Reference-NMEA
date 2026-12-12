@@ -19,7 +19,6 @@ namespace TimeReference.App;
 
 public partial class MainWindow : Window
 {
-    private readonly SerialGpsReader _gpsReader = null!;
     private readonly ConfigService _configService = null!;
     private AppConfig _config = null!;
     private DispatcherTimer _ntpStatusTimer = null!;
@@ -45,6 +44,9 @@ public partial class MainWindow : Window
     private double _restoreWidth;
     private double _restoreHeight;
     private DateTime _lastClockUpdate = DateTime.MinValue;
+    private int _updatingNtpStatus = 0;   // Garde de ré-entrée des timers (async void)
+    private int _updatingNtpQuality = 0;
+    private int _updatingGpsClockVar = 0;
     private PeersWindow? _peersWindow = null;
     private SplashScreenWindow? _splash = null;
 
@@ -97,18 +99,25 @@ public partial class MainWindow : Window
             UpdateUtcButtonAppearance();
 
             // On instancie notre lecteur GPS
-            _gpsReader = new SerialGpsReader();
-            
-            // On s'abonne aux événements (quand une donnée arrive ou une erreur survient)
-            _gpsReader.GpsDataReceived += OnGpsDataReceived;
-            _gpsReader.ErrorOccurred += OnErrorOccurred;
+            // Note : la lecture série directe est assurée par IqtWindow ; la fenêtre
+            // principale récupère ses données via ntpq (clockvar), le port restant
+            // occupé par le service NTP.
 
             // Timer pour surveiller l'état du service NTP (Spec 5)
             _ntpStatusTimer = new DispatcherTimer();
             _ntpStatusTimer.Interval = TimeSpan.FromSeconds(0.5);
-            _ntpStatusTimer.Tick += (s, e) => 
+            _ntpStatusTimer.Tick += async (s, e) =>
             {
-                UpdateNtpStatus();
+                if (Interlocked.Exchange(ref _updatingNtpStatus, 1) == 1) return;
+                try
+                {
+                    await UpdateNtpStatusAsync();
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _updatingNtpStatus, 0);
+                }
+
                 // Fallback : Si pas de mise à jour par GPS depuis > 1.2s, on met à jour l'horloge système
                 if ((DateTime.Now - _lastClockUpdate).TotalSeconds > 1.2)
                 {
@@ -119,14 +128,36 @@ public partial class MainWindow : Window
 
             // Timer pour la qualité NTP (Step 24) - Toutes les 2s car ntpq est lourd
             _ntpQualityTimer = new DispatcherTimer();
-            _ntpQualityTimer.Interval = TimeSpan.FromSeconds(1);
-            _ntpQualityTimer.Tick += async (s, e) => await UpdateNtpQualityAsync();
+            _ntpQualityTimer.Interval = TimeSpan.FromSeconds(2);
+            _ntpQualityTimer.Tick += async (s, e) =>
+            {
+                if (Interlocked.Exchange(ref _updatingNtpQuality, 1) == 1) return;
+                try
+                {
+                    await UpdateNtpQualityAsync();
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _updatingNtpQuality, 0);
+                }
+            };
             _ntpQualityTimer.Start();
 
             // Timer pour récupérer les données GPS via NTP (clockvar) quand le port COM est occupé
             _ntpClockVarTimer = new DispatcherTimer();
-            _ntpClockVarTimer.Interval = TimeSpan.FromSeconds(1);
-            _ntpClockVarTimer.Tick += async (s, e) => await UpdateGpsFromNtpqAsync();
+            _ntpClockVarTimer.Interval = TimeSpan.FromSeconds(2);
+            _ntpClockVarTimer.Tick += async (s, e) =>
+            {
+                if (Interlocked.Exchange(ref _updatingGpsClockVar, 1) == 1) return;
+                try
+                {
+                    await UpdateGpsFromNtpqAsync();
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _updatingGpsClockVar, 0);
+                }
+            };
             _ntpClockVarTimer.Start();
         }
         catch (Exception ex)
@@ -143,7 +174,8 @@ public partial class MainWindow : Window
             // AJOUT : Sauvegarde de l'erreur dans un fichier texte pour diagnostic
             try 
             {
-                System.IO.File.WriteAllText("startup_error.txt", $"Date: {DateTime.Now}\nMessage: {ex.Message}\n\nStack Trace:\n{ex.StackTrace}");
+                string startupErrorPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "startup_error.txt");
+                System.IO.File.WriteAllText(startupErrorPath, $"Date: {DateTime.Now}\nMessage: {ex.Message}\n\nStack Trace:\n{ex.StackTrace}");
             }
             catch { }
 
@@ -388,9 +420,11 @@ public partial class MainWindow : Window
 
     // --- GESTION DU SERVICE NTP (Spec 5) ---
 
-    private void UpdateNtpStatus()
+    private async Task UpdateNtpStatusAsync()
     {
-        var status = WindowsServiceHelper.GetStatus("NTP");
+        // Le gestionnaire de contrôle de services (SCM) peut être lent sous
+        // contention : l'interrogation se fait hors du thread UI.
+        var status = await Task.Run(() => WindowsServiceHelper.GetStatus("NTP"));
 
         // Log du changement d'état pour traçabilité (évite le spam)
         if (status != _lastNtpStatus)
@@ -449,8 +483,7 @@ public partial class MainWindow : Window
             }
         }
 
-        // 3. Données GPS via NTP (si pas de connexion directe)
-        if (!_gpsReader.IsConnected)
+        // 3. Données GPS via NTP
         {
             if (LblGpsTimeHeader != null) LblGpsTimeHeader.Text = "--:--:--";
             if (LblLat != null) LblLat.Text = "--";
@@ -647,13 +680,6 @@ public partial class MainWindow : Window
         }
 
         Logger.Info("Ouverture de l'analyse Qualité Signal (IQT).");
-        // Si le lecteur principal est connecté, on le déconnecte pour libérer le port pour IqtWindow
-        if (_gpsReader.IsConnected)
-        {
-            _gpsReader.Stop();
-            LblStatus.Text = TranslationManager.Instance["STATUS_DISCONNECTED_IQT"];
-            LblStatus.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryText");
-        }
 
         var iqtWindow = new IqtWindow(_config);
         iqtWindow.Owner = this;
@@ -779,27 +805,36 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Animation de transition fluide
+        // Animation de transition fluide : une animation par fenêtre, sinon
+        // l'événement Completed part deux fois et ApplyThemeResources s'exécute en double.
+        double miniOpacity = _config.MiniModeOpacity > 0.1 ? _config.MiniModeOpacity : 1.0;
+
         var fadeOut = new DoubleAnimation(0.3, TimeSpan.FromMilliseconds(150));
         fadeOut.Completed += (s, e) =>
         {
             ApplyThemeResources(theme);
-            var fadeIn = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(150));
+
+            // En mode mini, on restaure l'opacité du mode mini plutôt que 1.0
+            double targetOpacity = (_isMiniMode && !IsMouseOver) ? miniOpacity : 1.0;
+            var fadeIn = new DoubleAnimation(targetOpacity, TimeSpan.FromMilliseconds(150));
+            fadeIn.Completed += (s2, e2) => this.BeginAnimation(OpacityProperty, null);
             this.BeginAnimation(OpacityProperty, fadeIn);
 
             // Synchronisation de la transition avec la fenêtre Peers
             if (_peersWindow != null && _peersWindow.IsLoaded)
             {
-                double targetOpacity = _config.MiniModeOpacity > 0.1 ? _config.MiniModeOpacity : 1.0;
-                var peerFadeIn = new DoubleAnimation(targetOpacity, TimeSpan.FromMilliseconds(200));
-                peerFadeIn.Completed += (s2, e2) => _peersWindow.BeginAnimation(OpacityProperty, null);
+                var peerFadeIn = new DoubleAnimation(miniOpacity, TimeSpan.FromMilliseconds(200));
+                peerFadeIn.Completed += (s3, e3) => _peersWindow.BeginAnimation(OpacityProperty, null);
                 _peersWindow.BeginAnimation(OpacityProperty, peerFadeIn);
             }
         };
         this.BeginAnimation(OpacityProperty, fadeOut);
 
         if (_peersWindow != null && _peersWindow.IsLoaded)
-            _peersWindow.BeginAnimation(OpacityProperty, fadeOut);
+        {
+            var peerFadeOut = new DoubleAnimation(0.3, TimeSpan.FromMilliseconds(150));
+            _peersWindow.BeginAnimation(OpacityProperty, peerFadeOut);
+        }
     }
 
     private void ApplyThemeResources(string theme)
@@ -1028,14 +1063,6 @@ public partial class MainWindow : Window
             Logger.Error($"Erreur sauvegarde config (ChkUtc_Click): {ex.Message}");
         }
 
-        // Fix: Forcer la sauvegarde dans le fichier physique pour persistance entre sessions
-        try 
-        {
-            string json = System.Text.Json.JsonSerializer.Serialize(_config, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-            System.IO.File.WriteAllText("config.json", json);
-        }
-        catch (Exception ex) { Logger.Error($"Erreur sauvegarde config UTC: {ex.Message}"); }
-
         // Mise à jour immédiate lors du clic
         UpdateSystemClock();
         UpdateGpsClockDisplay();
@@ -1076,32 +1103,52 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Exécute ntpq avec timeout et drainage des deux flux (stdout + stderr).
+    /// Sans drainage, un message d'erreur verbeux peut remplir le tampon du pipe
+    /// et figer le processus ; sans timeout, un ntpq bloqué s'accumule à chaque tick.
+    /// </summary>
+    private static async Task<string> RunNtpqAsync(string arguments)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("ntpq", arguments)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            using var p = Process.Start(psi);
+            if (p != null)
+            {
+                var outputTask = p.StandardOutput.ReadToEndAsync();
+                var errorTask = p.StandardError.ReadToEndAsync();
+
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try
+                {
+                    await p.WaitForExitAsync(cts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    try { p.Kill(entireProcessTree: true); } catch { }
+                    return "";
+                }
+
+                return await outputTask;
+            }
+        }
+        catch { /* Ignorer si ntpq n'est pas trouvé ou erreur */ }
+        return "";
+    }
+
     private async Task UpdateNtpQualityAsync()
     {
         // Exécution de ntpq -p pour récupérer Offset et Jitter
         try
         {
-            string output = await Task.Run(() =>
-            {
-                try
-                {
-                    var psi = new ProcessStartInfo("ntpq", "-p")
-                    {
-                        RedirectStandardOutput = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-                    using var p = Process.Start(psi);
-                    if (p != null)
-                    {
-                        string res = p.StandardOutput.ReadToEnd();
-                        p.WaitForExit();
-                        return res;
-                    }
-                }
-                catch { /* Ignorer si ntpq n'est pas trouvé ou erreur */ }
-                return "";
-            });
+            string output = await RunNtpqAsync("-p");
 
             if (string.IsNullOrWhiteSpace(output)) return;
 
@@ -1182,32 +1229,9 @@ public partial class MainWindow : Window
 
     private async Task UpdateGpsFromNtpqAsync()
     {
-        // Si on est connecté en direct au port série, on n'utilise pas NTPQ pour l'affichage (priorité au direct)
-        if (_gpsReader != null && _gpsReader.IsConnected) return;
-
         try
         {
-            string output = await Task.Run(() =>
-            {
-                try
-                {
-                    var psi = new ProcessStartInfo("ntpq", "-c clockvar")
-                    {
-                        RedirectStandardOutput = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-                    using var p = Process.Start(psi);
-                    if (p != null)
-                    {
-                        string res = p.StandardOutput.ReadToEnd();
-                        p.WaitForExit();
-                        return res;
-                    }
-                }
-                catch { }
-                return "";
-            });
+            string output = await RunNtpqAsync("-c clockvar");
 
             if (string.IsNullOrWhiteSpace(output)) return;
 
@@ -1416,30 +1440,32 @@ public partial class MainWindow : Window
 
     private bool ParseAndDisplayNmea(string nmea)
     {
-        // Parsing manuel simplifié de GPRMC pour l'affichage
+        // Parsing de la trame RMC remontée par le driver NMEA (clockvar)
         // $GPRMC,HHMMSS.ss,Status,Lat,N/S,Lon,E/W,Spd,Cog,Date,...
         try
         {
             var parts = nmea.Split(',');
-            if (parts.Length > 9 && parts[0] == "$GPRMC")
+            if (parts.Length > 9 && parts[0].EndsWith("RMC", StringComparison.Ordinal))
             {
                 // Heure
                 string timeStr = parts[1];
-                if (timeStr.Length >= 6)
+                string dateStr = parts[9];
+
+                if (timeStr.Length >= 6 && dateStr.Length == 6)
                 {
-                    // Conversion en DateTime pour gérer le mode UTC/Local
-                    if (DateTime.TryParseExact(timeStr.Substring(0, 6), "HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime t))
+                    // Date + heure fournies par le GPS : combiner l'heure GPS avec la
+                    // date du jour produisait un décalage d'environ 24h autour de minuit.
+                    if (DateTime.TryParseExact(dateStr + timeStr.Substring(0, 6), "ddMMyyHHmmss",
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTime gpsTime))
                     {
-                        DateTime now = DateTime.UtcNow;
-                        DateTime gpsTime = new DateTime(now.Year, now.Month, now.Day, t.Hour, t.Minute, t.Second, DateTimeKind.Utc);
                         _lastGpsUtcTime = gpsTime;
 
-                        bool isUtc = _config.UtcMode;
-                        if (!isUtc) gpsTime = gpsTime.ToLocalTime();
-                        
-                        string formattedTime = gpsTime.ToString("HH:mm:ss");
-                        LblGpsTimeHeader.Text = formattedTime;
-                        
+                        DateTime displayTime = gpsTime;
+                        if (!_config.UtcMode) displayTime = displayTime.ToLocalTime();
+
+                        LblGpsTimeHeader.Text = displayTime.ToString("HH:mm:ss");
+
                         // Mise à jour de l'horloge système synchronisée
                         UpdateSystemClock();
                         _lastClockUpdate = DateTime.Now;
@@ -1514,74 +1540,9 @@ public partial class MainWindow : Window
         return $"{degrees.ToString().PadLeft(padWidth)}°{intMin:00}'{seconds:00}\" {dir}";
     }
 
-    // IMPORTANT : Cet événement est déclenché par le Thread de lecture (arrière-plan).
-    // Pour modifier l'interface (UI), il faut passer par le "Dispatcher".
-    private void OnGpsDataReceived(GpsData data)
-    {
-        Dispatcher.Invoke(() =>
-        {
-            // Mise à jour de l'horloge GPS du bandeau (Step 24)
-            // On affiche toujours l'heure GPS en UTC tel que reçu
-            // FIX: On ne met à jour que si l'heure est valide (évite les 00:00:00 sur les trames GSV/GSA)
-            if (data.UtcTime != DateTime.MinValue)
-            {
-                _lastGpsUtcTime = data.UtcTime;
-                DateTime displayTime = data.UtcTime;
-                bool isUtc = _config.UtcMode;
-                if (!isUtc) displayTime = displayTime.ToLocalTime();
-                
-                LblGpsTimeHeader.Text = displayTime.ToString("HH:mm:ss");
-                
-                // Mise à jour de l'horloge système synchronisée
-                UpdateSystemClock();
-                _lastClockUpdate = DateTime.Now;
-            }
-
-            if (data.IsValid)
-            {
-                LblStatus.Text = TranslationManager.Instance["STATUS_GPS_OK"];
-                LblStatus.SetResourceReference(TextBlock.ForegroundProperty, "SuccessColor");
-                
-                // FIX: Idem pour l'heure dans le panneau de détails
-                if (data.UtcTime != DateTime.MinValue)
-                {
-                    DateTime displayTime = data.UtcTime;
-                    bool isUtc = _config.UtcMode;
-                    if (!isUtc) displayTime = displayTime.ToLocalTime();
-                }
-                LblLat.Text = string.Format(CultureInfo.InvariantCulture, "{0,11:F5}", data.Latitude);
-                LblLon.Text = string.Format(CultureInfo.InvariantCulture, "{0,11:F5}", data.Longitude);
-                LblLatDms.Text = DecimalToDms(data.Latitude, true);
-                LblLonDms.Text = DecimalToDms(data.Longitude, false);
-            }
-            else
-            {
-                LblStatus.Text = TranslationManager.Instance["STATUS_SEARCHING_SATELLITES"];
-                LblStatus.SetResourceReference(TextBlock.ForegroundProperty, "WarningColor");
-            }
-        });
-    }
-
-    private void OnErrorOccurred(string message)
-    {
-        Dispatcher.Invoke(() =>
-        {
-            Logger.Error($"Erreur GPS : {message}");
-            MessageBox.Show(message, TranslationManager.Instance["TITLE_ERROR"], MessageBoxButton.OK, MessageBoxImage.Error);
-            
-            // Si l'erreur a coupé la connexion, on met à jour l'interface
-            if (!_gpsReader.IsConnected)
-            {
-                LblStatus.Text = TranslationManager.Instance["STATUS_ERROR"];
-                LblStatus.SetResourceReference(TextBlock.ForegroundProperty, "ErrorColor");
-            }
-        });
-    }
-    
     // Nettoyage propre à la fermeture de la fenêtre
     protected override void OnClosed(EventArgs e)
     {
-        _gpsReader?.Stop();
         _ntpStatusTimer?.Stop();
         _ntpQualityTimer?.Stop();
         _ntpClockVarTimer?.Stop();
@@ -1602,6 +1563,11 @@ public partial class MainWindow : Window
         }
         SaveAppState();
         
+        // Libération du mutex d'instance unique (possédé par le thread UI)
+        try { _mutex?.ReleaseMutex(); } catch { }
+        try { _mutex?.Dispose(); } catch { }
+        _mutex = null;
+
         Logger.Info("Fermeture de l'application.");
         base.OnClosed(e);
         Application.Current.Shutdown();

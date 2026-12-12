@@ -65,13 +65,26 @@ namespace TimeReference.App
         {
             try
             {
-                _config.SerialPort = TxtSerialPort.Text;
-                
-                if (int.TryParse(CmbBaudRate.Text, out int baud))
-                    _config.BaudRate = baud;
+                // Validation explicite des saisies numériques : on refuse la
+                // sauvegarde plutôt que d'ignorer silencieusement la valeur.
+                if (!int.TryParse(CmbBaudRate.Text, out int baud))
+                {
+                    MessageBox.Show(TranslationManager.Instance["MSG_INVALID_BAUD"],
+                        TranslationManager.Instance["TITLE_ERROR"], MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
 
-                if (double.TryParse(TxtFudge.Text, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double fudge))
-                    _config.Time2Value = fudge;
+                if (!double.TryParse(TxtFudge.Text, System.Globalization.NumberStyles.Any,
+                    System.Globalization.CultureInfo.InvariantCulture, out double fudge))
+                {
+                    MessageBox.Show(TranslationManager.Instance["MSG_INVALID_FUDGE"],
+                        TranslationManager.Instance["TITLE_ERROR"], MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                _config.SerialPort = TxtSerialPort.Text;
+                _config.BaudRate = baud;
+                _config.Time2Value = fudge;
 
                 _config.NtpConfPath = TxtNtpPath.Text;
 
@@ -83,30 +96,29 @@ namespace TimeReference.App
                     .ToList();
 
                 _config.ServerOptions = "iburst";
-                
+
                 // Validation basique de l'URL
-                if (Uri.TryCreate(TxtMeinbergUrl.Text, UriKind.Absolute, out Uri? uriResult) 
+                if (Uri.TryCreate(TxtMeinbergUrl.Text, UriKind.Absolute, out Uri? uriResult)
                     && (uriResult.Scheme == Uri.UriSchemeHttp || uriResult.Scheme == Uri.UriSchemeHttps))
                 {
                     _config.MeinbergUrl = TxtMeinbergUrl.Text;
                 }
                 else
                 {
-                    // On sauvegarde quand même pour ne pas bloquer l'utilisateur, mais on pourrait ajouter un avertissement
-                    _config.MeinbergUrl = TxtMeinbergUrl.Text;
+                    MessageBox.Show(TranslationManager.Instance["MSG_INVALID_URL"],
+                        TranslationManager.Instance["TITLE_ERROR"], MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
                 }
 
                 // Sauvegarde des paramètres du mode Mini
                 if (ChkMiniTop != null) _config.MiniModeAlwaysOnTop = ChkMiniTop.IsChecked == true;
                 if (SldMiniOpacity != null) _config.MiniModeOpacity = SldMiniOpacity.Value / 100.0;
 
-                // Sauvegarde via le service (pour la session en cours)
+                // Sauvegarde via le service : chemin unique (à côté de l'exe) et
+                // écriture atomique. Pas d'écriture supplémentaire relative au CWD
+                // (elle créait un second config.json selon le répertoire de lancement).
                 _configService.Save(_config);
 
-                // FORCE la sauvegarde dans le fichier local pour la persistance (contourne le problème du dossier bin)
-                string json = JsonSerializer.Serialize(_config, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText("config.json", json);
-                
                 DialogResult = true;
                 Close();
             }

@@ -21,14 +21,16 @@ namespace TimeReference.Core.Services
 
     public class IqtService
     {
+        private readonly object _lock = new();
         private int _satelliteCount = 0;
         private double _hdop = 99.9; // Valeur par défaut "mauvaise"
         private List<int> _snrList = new List<int>();
+        private int _lastGsvMsgNum = -1;
 
         /// <summary>
         /// Analyse une ligne NMEA pour mettre à jour les indicateurs de qualité.
         /// </summary>
-        /// <param name="line">Trame NMEA brute ($GP...)</param>
+        /// <param name="line">Trame NMEA brute ($GP..., $GN..., $GL... etc.)</param>
         public void ProcessNmeaLine(string line)
         {
             if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("$")) return;
@@ -37,33 +39,39 @@ namespace TimeReference.Core.Services
             var cleanLine = line.Trim().Split('*')[0];
             var parts = cleanLine.Split(',');
 
-            if (line.StartsWith("$GPGGA"))
+            // Toutes les variantes de talker ($GPGGA, $GNGGA, $GLGGA...)
+            if (parts[0].EndsWith("GGA", StringComparison.Ordinal))
             {
                 // ,time,lat,NS,lon,EW,quality,numSV,HDOP,...
                 // numSV est à l'index 7
                 if (parts.Length > 7 && int.TryParse(parts[7], out int count))
                 {
-                    _satelliteCount = count;
+                    lock (_lock) { _satelliteCount = count; }
                 }
             }
-            else if (line.StartsWith("$GPGSA"))
+            else if (parts[0].EndsWith("GSA", StringComparison.Ordinal))
             {
                 // ,mode,mode,sv1,sv2...sv12,PDOP,HDOP,VDOP
                 // Les 12 slots de satellites sont fixes dans la norme, donc HDOP est à l'index 16.
                 if (parts.Length > 16 && double.TryParse(parts[16], NumberStyles.Any, CultureInfo.InvariantCulture, out double hdop))
                 {
-                    _hdop = hdop;
+                    lock (_lock) { _hdop = hdop; }
                 }
             }
-            else if (line.StartsWith("$GPGSV"))
+            else if (parts[0].EndsWith("GSV", StringComparison.Ordinal))
             {
                 // ,numMsg,msgNum,numSV, prn,elev,az,snr, ...
                 if (parts.Length > 2 && int.TryParse(parts[2], out int msgNum))
                 {
-                    // Si c'est le premier message de la séquence (1/x), on reset la liste pour un nouveau cycle
-                    if (msgNum == 1)
+                    lock (_lock)
                     {
-                        _snrList.Clear();
+                        // Nouveau cycle si premier message, ou si un numéro antérieur arrive
+                        // (la trame msgNum==1 peut avoir été perdue : on évite de cumuler)
+                        if (msgNum == 1 || msgNum <= _lastGsvMsgNum)
+                        {
+                            _snrList.Clear();
+                        }
+                        _lastGsvMsgNum = msgNum;
                     }
                 }
 
@@ -78,7 +86,7 @@ namespace TimeReference.Core.Services
                         string snrStr = parts[i + 3];
                         if (!string.IsNullOrWhiteSpace(snrStr) && int.TryParse(snrStr, out int snr))
                         {
-                            _snrList.Add(snr);
+                            lock (_lock) { _snrList.Add(snr); }
                         }
                     }
                 }
@@ -90,12 +98,24 @@ namespace TimeReference.Core.Services
         /// </summary>
         public IqtResult Calculate()
         {
+            int satCount;
+            double hdop;
+            int[] snrSnapshot;
+
+            // Instantané cohérent de l'état (il est muté par le thread de lecture série)
+            lock (_lock)
+            {
+                satCount = _satelliteCount;
+                hdop = _hdop;
+                snrSnapshot = _snrList.ToArray();
+            }
+
             // 1. Score SNR (Moyenne des 4 meilleurs signaux)
             // On suppose que le récepteur utilise les meilleurs signaux pour le fix.
             double avgSnr = 0;
-            if (_snrList.Count > 0)
+            if (snrSnapshot.Length > 0)
             {
-                var topSnr = _snrList.OrderByDescending(x => x).Take(4).ToList();
+                var topSnr = snrSnapshot.OrderByDescending(x => x).Take(4).ToList();
                 avgSnr = topSnr.Average();
             }
             // Normalisation : 40 dB-Hz = 100%, 20 dB-Hz = 0%
@@ -104,12 +124,12 @@ namespace TimeReference.Core.Services
             // 2. Score HDOP (Précision géométrique)
             // 1.0 ou moins = 100%, 4.0 ou plus = 0%
             // Facteur 33.33 car (4-1)=3 et 100/3 = 33.33
-            double scoreHdop = Clamp((4.0 - _hdop) * 33.33, 0, 100);
+            double scoreHdop = Clamp((4.0 - hdop) * 33.33, 0, 100);
 
             // 3. Score Quantité (Nombre de satellites)
             // 8 satellites ou plus = 100%, 3 ou moins = 0%
             // Facteur 20 car (8-3)=5 et 100/5 = 20
-            double scoreQty = Clamp((_satelliteCount - 3) * 20.0, 0, 100);
+            double scoreQty = Clamp((satCount - 3) * 20.0, 0, 100);
 
             // Pondération finale selon spécifications
             // SNR: 50%, HDOP: 30%, Qty: 20%
@@ -122,8 +142,8 @@ namespace TimeReference.Core.Services
                 HdopScore = Math.Round(scoreHdop, 1),
                 SatScore = Math.Round(scoreQty, 1),
                 RawAvgSnr = Math.Round(avgSnr, 1),
-                RawHdop = _hdop,
-                RawSatCount = _satelliteCount
+                RawHdop = hdop,
+                RawSatCount = satCount
             };
         }
 

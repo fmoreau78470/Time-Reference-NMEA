@@ -8,6 +8,10 @@ param(
     [string]$Version
 )
 
+# Tout échec doit faire échouer le script (code de sortie non nul),
+# sinon le déploiement complet poursuit avec une version inchangée.
+$ErrorActionPreference = "Stop"
+
 # --- Chemins des fichiers ---
 $csprojPath = ".\TimeReference.App\TimeReference.App.csproj"
 $issPath = ".\TimeReference.App\setup.iss"
@@ -23,13 +27,13 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
         Write-Host "Auto-incrémentation : $currentVersion -> $Version" -ForegroundColor Yellow
     } else {
         Write-Error "Impossible de lire la version actuelle pour l'incrémenter."
-        return
+        exit 1
     }
 }
 
 if ($Version -notmatch '^\d+\.\d+\.\d+$') {
     Write-Error "Le format de la version doit être X.Y.Z (ex: 1.2.0). Fourni : $Version"
-    return
+    exit 1
 }
 
 Write-Host "Mise à jour du projet vers la version $Version..." -ForegroundColor Cyan

@@ -1,11 +1,11 @@
 /*
 * Ce firmware transforme le RP2040 en une horloge de référence (Stratum 0).
-* Il lit le flux NMEA du GPS et synchronise l'envoi de la trame `$GPRMC` avec le signal PPS (Pulse Per Second) pour garantir que l'heure reçue par le PC correspond exactement au début de la seconde.
+* Il lit le flux NMEA du GPS et synchronise l'envoi de la trame `$xxRMC` avec le signal PPS (Pulse Per Second) pour garantir que l'heure reçue par le PC correspond exactement au début de la seconde.
  */
 
 #include <Arduino.h>
 #include "Adafruit_TinyUSB.h"
- 
+
 // --- CONFIGURATION ---
 const int PPS_PIN = 2;       // Le fil PPS du GPS va sur GP2 (Pin 3)
 
@@ -14,18 +14,30 @@ Adafruit_USBD_CDC GpsUSB;
 
 // --- VARIABLES GLOBALES ---
 volatile bool pps_detected = false;
-String inputBuffer = "";
+
+// Tampon fixe (pas d'allocation dynamique dans la boucle : évite la
+// fragmentation du tas sur un fonctionnement 24/7)
+char inputBuffer[160];
+uint8_t bufLen = 0;
 String lastRmc = "";
+unsigned long lastRmcTime = 0;
 
 // --- INTERRUPTIONS ---
 void on_pps_signal() {
     pps_detected = true;
 }
 
+// Détecte une trame RMC quel que soit le talker : $GPRMC, $GNRMC, $GLRMC,
+// $GARMC, $BDRMC... (le filtre strict $GPRMC laissait passer sans alignement
+// les récepteurs multi-constellations)
+bool isRmcSentence(const char* s) {
+    return s[0] == '$' && s[3] == 'R' && s[4] == 'M' && s[5] == 'C';
+}
+
 // --- LOGIQUE TIME ADDER (+1s) ---
 String adjustRmc(String rmc) {
     // Trouve les virgules pour extraire Heure (1) et Date (9)
-    // $GPRMC,HHMMSS.ss,A,lat,N,lon,E,spd,cog,DDMMYY,...
+    // $GPRMC,HHMMSS.ss,A,lat,N,lon,spd,cog,DDMMYY,...
     int commas[10];
     int p = 0;
     for(int i=0; i<10; i++) {
@@ -51,7 +63,11 @@ String adjustRmc(String rmc) {
         h=0; D++;
         int dim = 31;
         if(M==4||M==6||M==9||M==11) dim=30;
-        if(M==2) dim = (Y%4==0) ? 29 : 28;
+        if(M==2) {
+            // Règle complète (siècles non bissextiles : 2100, 2200...)
+            int year = 2000 + Y;
+            dim = (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) ? 29 : 28;
+        }
         if(D > dim) { D=1; M++; }
         if(M > 12) { M=1; Y++; }
     }
@@ -62,8 +78,9 @@ String adjustRmc(String rmc) {
     sprintf(buf, "%02d%02d%02d", D, M, Y);
     String newDate = String(buf);
 
-    // Reconstruction corps (entre $ et *)
-    String body = "GPRMC," + newTime + rmc.substring(commas[1], commas[8]+1) + newDate + rmc.substring(commas[9], rmc.indexOf('*'));
+    // Reconstruction corps (entre $ et *) en conservant le talker d'origine
+    int starIndex = rmc.indexOf('*');
+    String body = rmc.substring(1, commas[0]) + "," + newTime + rmc.substring(commas[1], commas[8]+1) + newDate + rmc.substring(commas[9], starIndex);
     
     // Checksum
     int sum = 0;
@@ -73,6 +90,13 @@ String adjustRmc(String rmc) {
     if (hex.length() < 2) hex = "0" + hex;
     
     return "$" + body + "*" + hex + "\r\n";
+}
+
+void flushPendingRmc() {
+    if (lastRmc.length() > 0) {
+        GpsUSB.print(lastRmc);
+        lastRmc = "";
+    }
 }
 
 void setup() {
@@ -86,38 +110,57 @@ void setup() {
     pinMode(PPS_PIN, INPUT);
     attachInterrupt(digitalPinToInterrupt(PPS_PIN), on_pps_signal, RISING);
 
-    // Message de démarrage (comme dans main.py)
-    // Attente optionnelle du port série
+    // Message de démarrage
     if (GpsUSB) GpsUSB.println("RP2040 Stratum 0 : Mode PPS Aligned (+1s fix)");
 }
 
 void loop() {
     // 1. Lecture et Buffering du GPS
     while (Serial1.available()) {
-        char c = Serial1.read();
-        inputBuffer += c;
-        if (c == '\n') {
-            // Fin de ligne détectée
-            if (inputBuffer.startsWith("$GPRMC")) {
-                // On stocke la trame RMC pour la synchroniser avec le PPS
-                // On ajoute 1s pour compenser le fait qu'elle sera envoyée au PROCHAIN PPS
-                lastRmc = adjustRmc(inputBuffer);
-            } else {
-                // Les autres trames passent tout de suite
-                GpsUSB.print(inputBuffer);
+        char c = (char)Serial1.read();
+        if (c == '\r') continue;
+        if (c != '\n') {
+            if (bufLen < sizeof(inputBuffer) - 1) {
+                inputBuffer[bufLen++] = c;
             }
-            inputBuffer = "";
+            continue;
+        }
+
+        // Fin de ligne détectée
+        inputBuffer[bufLen] = '\0';
+        bufLen = 0;
+
+        if (isRmcSentence(inputBuffer)) {
+            // Si un front PPS est en attente, on envoie d'abord la trame
+            // précédente : elle appartient au PPS déjà détecté. Sinon, si la
+            // boucle a été bloquée pendant le front, la nouvelle trame
+            // écraserait l'ancienne et partirait une seconde trop tôt.
+            if (pps_detected) {
+                flushPendingRmc();
+            }
+            // On stocke la trame RMC pour la synchroniser avec le PPS
+            // On ajoute 1s pour compenser le fait qu'elle sera envoyée au PROCHAIN PPS
+            lastRmc = adjustRmc(String(inputBuffer));
+            lastRmcTime = millis();
+        } else {
+            // Les autres trames passent tout de suite
+            GpsUSB.print(inputBuffer);
+            GpsUSB.print("\r\n");
         }
     }
 
     // 2. Gestion du PPS (Synchronisation)
     if (pps_detected) {
         pps_detected = false;
-        
         // Envoi de la trame RMC stockée (si disponible)
-        if (lastRmc.length() > 0) {
-            GpsUSB.print(lastRmc);
-            lastRmc = "";
-        }
+        flushPendingRmc();
+    }
+
+    // 3. Filet de sécurité : sans front PPS (fil défectueux), la trame RMC
+    // serait retenue indéfiniment et le PC ne recevrait plus aucune heure.
+    // On l'envoie brute après 1,5 s sans PPS (dérive de l'alignement possible,
+    // mais le flux d'heure reste vivant et la panne est visible).
+    if (lastRmc.length() > 0 && (millis() - lastRmcTime) > 1500) {
+        flushPendingRmc();
     }
 }

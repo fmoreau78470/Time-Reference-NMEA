@@ -128,3 +128,11 @@ The firmware uses a "Time Adder" algorithm:
 5.  As soon as the PPS strikes, it immediately sends the modified frame via USB.
 
 Result: Windows receives the time "12:00:01" at the exact microsecond when second 12:00:01 begins.
+
+### Multi-constellation support (v1.4.0)
+
+The firmware now handles RMC frames from **all GNSS talkers** (`$GPRMC`, `$GNRMC`, `$GLRMC`, `$GARMC`, `$BDRMC`...). Receivers configured for multi-constellation output (standard on u-blox) therefore remain perfectly PPS-aligned, and the original talker is preserved in the reconstructed frame.
+
+### PPS failsafe (v1.4.0)
+
+If the PPS wire is defective or unplugged, the RMC frame was previously held forever: the PC stopped receiving any time without any warning. Since v1.4.0, the frame is sent after 1.5 s without a PPS edge. Exact alignment may be lost (time then relies on the serial stream only), but the time flow stays alive and the failure is immediately visible on the PC side.

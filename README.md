@@ -67,6 +67,14 @@ Une documentation complète est disponible pour vous guider pas à pas :
 
 👉 **Accéder à la documentation complète**
 
+## 📰 Nouveautés (v1.4.0)
+
+*   **Heure corrigée du décalage fuseau** : l'heure GPS est désormais traitée en UTC réel (plus de décalage heure d'été/fuseau horaire sur le PC).
+*   **Multi-constellations** : trames `$GNRMC`, `$GLRMC`, `$GARMC`, `$BDRMC` supportées et alignées sur le PPS, côté firmware comme côté application.
+*   **Validation du checksum NMEA** : les trames corrompues ne sont plus utilisées.
+*   **Robustesse** : timeouts sur `ntpq`, plus de gel de l'interface, filet de sécurité si le fil PPS est débranché, configuration sauvegardée de manière atomique.
+*   Le détail complet est dans le [CHANGELOG](CHANGELOG.md).
+
 ## 🏗️ Architecture Technique
 
 *   **Firmware (RP2040) :** C++ / Arduino. Algorithme de "Time Adder" pour aligner la trame NMEA sur le signal PPS.

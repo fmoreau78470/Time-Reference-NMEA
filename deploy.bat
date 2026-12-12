@@ -1,6 +1,9 @@
 @echo off
 setlocal
 
+REM Toujours travailler depuis la racine du depot, quel que soit le repertoire d'appel
+cd /d "%~dp0"
+
 set VERSION=%~1
 set ISCC="C:\Program Files (x86)\Inno Setup 6\iscc.exe"
 
@@ -27,6 +30,8 @@ echo 7 : Deploiement de la documentation sur GitHub Pages
 echo 8 : Deploiement complet
 echo 0 : Sortir sans rien faire
 echo ==========================================
+REM Remise a zero : Entree a vide ne doit pas rejouer l'action precedente
+set "CHOICE="
 set /p CHOICE="Votre choix : "
 
 if "%CHOICE%"=="1" goto DO_VERSION
@@ -192,11 +197,19 @@ echo =================================================================
 echo Etape 5 : Validation Git (Commit, Tag)
 echo =================================================================
 git add .
-git commit -m "Release v%VERSION%" || echo "Pas de nouveaux changements a commiter."
+REM On ne commite que s'il y a quelque chose de stague : une erreur de commit
+REM (identite git manquante, hook...) doit faire echouer l'etape, pas etre masquee.
+git diff --cached --quiet
+if errorlevel 1 (
+    git commit -m "Release v%VERSION%"
+    if errorlevel 1 exit /b 1
+) else (
+    echo Pas de nouveaux changements a commiter.
+)
 echo.
 echo Nettoyage et (re)creation du tag v%VERSION%...
 git tag -d v%VERSION% >nul 2>&1
-git push origin --delete v%VERSION% >nul 2>&1
+git push origin :refs/tags/v%VERSION% >nul 2>&1
 git tag v%VERSION%
 exit /b %ERRORLEVEL%
 
@@ -205,7 +218,9 @@ echo.
 echo =========================================================
 echo Etape 6 : Push vers GitHub
 echo =========================================================
-git push origin main --tags --force
+REM Sans --force : un rejet protège l'historique distant ; le tag v%VERSION%
+REM vient d'etre recree localement et se push sans forcer.
+git push origin main --tags
 exit /b %ERRORLEVEL%
 
 :STEP_DOC_WEB

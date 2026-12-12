@@ -36,7 +36,7 @@ public partial class App : Application
     {
         if (ex == null) return;
         string msg = $"[{DateTime.Now}] CRITICAL ERROR ({source}): {ex.Message}\n{ex.StackTrace}";
-        try { File.WriteAllText("fatal_error.txt", msg); } catch { }
+        try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fatal_error.txt"), msg); } catch { }
         MessageBox.Show(msg, "Fatal Error", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 

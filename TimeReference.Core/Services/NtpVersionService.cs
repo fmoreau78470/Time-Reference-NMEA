@@ -11,6 +11,17 @@ namespace TimeReference.Core.Services;
 
 public class NtpVersionService
 {
+    // Client unique et réutilisé : un HttpClient par appel épuise les sockets (TIME_WAIT)
+    private static readonly HttpClient Client = CreateClient();
+
+    private static HttpClient CreateClient()
+    {
+        var client = new HttpClient();
+        client.Timeout = TimeSpan.FromSeconds(10);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0");
+        return client;
+    }
+
     /// <summary>
     /// Récupère la dernière version disponible sur le site de Meinberg.
     /// </summary>
@@ -18,15 +29,8 @@ public class NtpVersionService
     {
         try
         {
-            // Configuration pour ignorer les erreurs SSL (comme le script Python)
-            var handler = new HttpClientHandler
-            {
-                ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true
-            };
-            
-            using var client = new HttpClient(handler);
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0");
-            string content = await client.GetStringAsync(url);
+            // Validation TLS par défaut conservée (pas de désactivation du certificat)
+            string content = await Client.GetStringAsync(url).ConfigureAwait(false);
             
             // Recherche des versions type 4.2.8p18
             var regex = new Regex(@"4\.\d+\.\d+p\d+");
@@ -89,7 +93,13 @@ public class NtpVersionService
             if (p != null)
             {
                 string output = p.StandardOutput.ReadToEnd();
-                p.WaitForExit();
+
+                // Timeout : ntpq peut rester bloqué si le service ne répond pas
+                if (!p.WaitForExit(3000))
+                {
+                    try { p.Kill(entireProcessTree: true); } catch { }
+                    return null;
+                }
                 
                 var regex = new Regex(@"4\.\d+\.\d+p\d+");
                 var match = regex.Match(output);

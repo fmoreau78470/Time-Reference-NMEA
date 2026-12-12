@@ -28,16 +28,6 @@ public class GpsData
     public bool IsValid { get; set; }
 
     /// <summary>
-    /// Nombre de satellites utilisés pour le calcul.
-    /// </summary>
-    public int SatelliteCount { get; set; }
-
-    /// <summary>
-    /// Précision horizontale (HDOP). Plus c'est bas, mieux c'est.
-    /// </summary>
-    public double Hdop { get; set; }
-
-    /// <summary>
     /// La trame brute reçue (pour le debug et les logs).
     /// </summary>
     public string RawNmea { get; set; } = string.Empty;
@@ -47,6 +37,6 @@ public class GpsData
     /// </summary>
     public override string ToString()
     {
-        return $"[{UtcTime:HH:mm:ss} UTC] Valid:{IsValid} | Pos: {Latitude:F5}, {Longitude:F5} | Sats: {SatelliteCount}";
+        return $"[{UtcTime:HH:mm:ss} UTC] Valid:{IsValid} | Pos: {Latitude:F5}, {Longitude:F5}";
     }
 }

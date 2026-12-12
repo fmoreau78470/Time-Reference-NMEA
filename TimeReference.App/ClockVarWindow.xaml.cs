@@ -6,6 +6,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using TimeReference.Core.Services;
@@ -18,6 +19,7 @@ namespace TimeReference.App
         private readonly DispatcherTimer _timer;
         private readonly ObservableCollection<NtpVarItem> _items = new();
         private bool _isPaused = false;
+        private bool _isRefreshing = false;
         
         // Dictionnaire des descriptions pour les tooltips
         private readonly Dictionary<string, string> _descriptionKeys = new()
@@ -56,19 +58,32 @@ namespace TimeReference.App
             // Timer pour rafraîchir toutes les secondes
             _timer = new DispatcherTimer();
             _timer.Interval = TimeSpan.FromSeconds(1);
-            _timer.Tick += (s, e) => RefreshData();
+            _timer.Tick += async (s, e) => await RefreshDataAsync();
             _timer.Start();
 
             // Premier chargement immédiat
-            RefreshData();
+            _ = RefreshDataAsync();
         this.Loaded += (s, e) => EnsureVisible();
         }
 
-        private void RefreshData()
+        private async Task RefreshDataAsync()
         {
-            if (_isPaused) return;
+            if (_isPaused || _isRefreshing) return;
+            _isRefreshing = true;
+            try
+            {
+                // Appel asynchrone avec timeout : ntpq ne bloque plus l'UI
+                string rawData = await _ntpService.GetClockVarRawAsync();
+                ApplyClockVarData(rawData);
+            }
+            finally
+            {
+                _isRefreshing = false;
+            }
+        }
 
-            string rawData = _ntpService.GetClockVar();
+        private void ApplyClockVarData(string rawData)
+        {
             if (TxtRaw != null) TxtRaw.Text = rawData;
             var newData = new Dictionary<string, string>();
             string? properTimecode = null;
@@ -144,7 +159,7 @@ namespace TimeReference.App
 
         private void DecodeGprmc(string nmea, Dictionary<string, string> data)
         {
-            if (string.IsNullOrEmpty(nmea) || !nmea.StartsWith("$GPRMC")) return;
+            if (string.IsNullOrEmpty(nmea) || !nmea.Trim().EndsWith("RMC")) return;
             
             var parts = nmea.Split(',');
             // $GPRMC,HHMMSS.ss,Status,Lat,N/S,Lon,E/W,Spd,Cog,Date,...

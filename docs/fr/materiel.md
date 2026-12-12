@@ -124,3 +124,11 @@ Le firmware utilise un algorithme de "Time Adder" :
 5.  Dès que le PPS claque, il envoie immédiatement la trame modifiée via USB.
 
 Résultat : Windows reçoit l'heure "12:00:01" à la microseconde exacte où la seconde 12:00:01 commence.
+
+### Compatibilité multi-constellations (v1.4.0)
+
+Le firmware traite désormais les trames RMC de **tous les talkers GNSS** (`$GPRMC`, `$GNRMC`, `$GLRMC`, `$GARMC`, `$BDRMC`...). Les récepteurs configurés en sorties multi-constellations (standard sur u-blox) restent donc parfaitement alignés sur le PPS, et le talker d'origine est conservé dans la trame reconstruite.
+
+### Filet de sécurité PPS (v1.4.0)
+
+Si le fil PPS est défectueux ou débranché, la trame RMC était auparavant retenue indéfiniment : le PC ne recevait plus aucune heure sans le signaler. Depuis la v1.4.0, la trame est envoyée après 1,5 s sans front PPS. L'alignement exact peut être perdu (l'heure ne repose plus que sur le flux série), mais le flux d'heure reste vivant et la panne est immédiatement visible côté PC.

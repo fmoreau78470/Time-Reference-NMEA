@@ -50,6 +50,10 @@ The system relies on the synergy between three components:
 *   **Software Manual:** Installation, configuration, and use of the application.
 *   **FAQ & Troubleshooting:** Solutions to common problems.
 
+## 📰 Current version: 1.4.0
+
+This release notably fixes the GPS timezone offset, adds support for multi-constellation frames (`$GNRMC`, `$GLRMC`...) aligned on PPS, and hardens overall robustness (NMEA checksums, timeouts, PPS failsafe). Full details are available in the [CHANGELOG](https://github.com/fmoreau78470/Time-Reference-NMEA/blob/main/CHANGELOG.md).
+
 ---
 
 ## ❤️ Support the project

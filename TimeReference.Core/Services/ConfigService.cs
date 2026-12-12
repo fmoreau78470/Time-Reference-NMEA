@@ -39,6 +39,19 @@ public class ConfigService
     {
         var options = new JsonSerializerOptions { WriteIndented = true };
         string json = JsonSerializer.Serialize(config, options);
-        File.WriteAllText(_configPath, json);
+
+        // Écriture atomique : fichier temporaire puis remplacement, pour ne jamais
+        // laisser un config.json corrompu en cas de coupure pendant l'écriture.
+        string tmpPath = _configPath + ".tmp";
+        File.WriteAllText(tmpPath, json);
+
+        if (File.Exists(_configPath))
+        {
+            File.Replace(tmpPath, _configPath, destinationBackupFileName: null);
+        }
+        else
+        {
+            File.Move(tmpPath, _configPath);
+        }
     }
 }

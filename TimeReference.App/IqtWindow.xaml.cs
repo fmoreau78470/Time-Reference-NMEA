@@ -78,19 +78,32 @@ namespace TimeReference.App
             {
                 _iqtService.ProcessNmeaLine(data.RawNmea);
 
-                // Mise à jour du terminal (sur le thread UI)
-                Dispatcher.Invoke(() => 
+                // Mise à jour du terminal (sur le thread UI, sans bloquer le thread série)
+                Dispatcher.BeginInvoke(() =>
                 {
                     // On ajoute la ligne et on fait défiler
                     TxtNmeaTerminal.AppendText(data.RawNmea.Trim() + Environment.NewLine);
                     TxtNmeaTerminal.ScrollToEnd();
+
+                    // Troncature : évite une TextBox de plusieurs centaines de Mo
+                    // lors des longues sessions d'analyse (environ 10 trames/s)
+                    if (TxtNmeaTerminal.LineCount > 1000)
+                    {
+                        int keepFrom = TxtNmeaTerminal.GetLineIndexFromCharacterIndex(TxtNmeaTerminal.Text.Length)
+                                       - 500;
+                        if (keepFrom > 0)
+                        {
+                            int startIndex = TxtNmeaTerminal.GetCharacterIndexFromLineIndex(keepFrom);
+                            TxtNmeaTerminal.Text = TxtNmeaTerminal.Text.Substring(startIndex);
+                        }
+                    }
                 });
             }
         }
 
         private void OnGpsError(string error)
         {
-            Dispatcher.Invoke(() => 
+            Dispatcher.BeginInvoke(() =>
             {
                 TxtStatus.Text = string.Format(TranslationManager.Instance["ERR_GPS_GENERIC"], error);
                 if (BtnRetry != null) BtnRetry.IsEnabled = true;

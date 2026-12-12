@@ -2,31 +2,20 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace TimeReference.Core.Services
 {
     public class NtpQueryService
     {
+        // Délai au-delà duquel ntpq est considéré comme bloqué
+        private static readonly TimeSpan NtpqTimeout = TimeSpan.FromSeconds(5);
+
         public async Task<string> GetClockVarRawAsync()
         {
-            // CORRECTION ICI : Utilisation de @ pour que les \ soient traités comme du texte
-            string ntpqPath = @"C:\Program Files (x86)\NTP\bin\ntpq.exe";
-
-            // Vérification si le fichier existe, sinon on tente d'autres chemins
-            if (!File.Exists(ntpqPath))
-            {
-                // Cas Windows 64 bits natif ou installation différente
-                if (File.Exists(@"C:\Program Files\NTP\bin\ntpq.exe"))
-                {
-                    ntpqPath = @"C:\Program Files\NTP\bin\ntpq.exe";
-                }
-                else
-                {
-                    // Si introuvable, on espère qu'il est dans le PATH système
-                    ntpqPath = "ntpq"; 
-                }
-            }
+            string ntpqPath = ResolveNtpqPath();
 
             try
             {
@@ -40,19 +29,54 @@ namespace TimeReference.Core.Services
                     CreateNoWindow = true
                 };
 
-                using (var process = new Process { StartInfo = psi })
+                using var process = new Process { StartInfo = psi };
+                process.Start();
+
+                // Lecture des deux flux en parallèle : sans cela, un message d'erreur
+                // verbeux sur stderr peut remplir le tampon du pipe et figer ntpq.
+                var outputTask = process.StandardOutput.ReadToEndAsync();
+                var errorTask = process.StandardError.ReadToEndAsync();
+
+                using var cts = new CancellationTokenSource(NtpqTimeout);
+                try
                 {
-                    process.Start();
-                    // Lecture asynchrone de la sortie pour ne pas bloquer l'interface
-                    string output = await process.StandardOutput.ReadToEndAsync();
-                    await process.WaitForExitAsync();
-                    return output;
+                    await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
                 }
+                catch (OperationCanceledException)
+                {
+                    try { process.Kill(entireProcessTree: true); } catch { }
+                    return "Erreur : ntpq n'a pas répondu dans le délai imparti.";
+                }
+
+                return await outputTask.ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 return $"Erreur lors de l'exécution de ntpq : {ex.Message}";
             }
+        }
+
+        private static string ResolveNtpqPath()
+        {
+            // Utilisation de @ pour que les \ soient traités comme du texte
+            string ntpqPath = @"C:\Program Files (x86)\NTP\bin\ntpq.exe";
+
+            // Vérification si le fichier existe, sinon on tente d'autres chemins
+            if (!File.Exists(ntpqPath))
+            {
+                // Cas Windows 64 bits natif ou installation différente
+                if (File.Exists(@"C:\Program Files\NTP\bin\ntpq.exe"))
+                {
+                    ntpqPath = @"C:\Program Files\NTP\bin\ntpq.exe";
+                }
+                else
+                {
+                    // Si introuvable, on espère qu'il est dans le PATH système
+                    ntpqPath = "ntpq";
+                }
+            }
+
+            return ntpqPath;
         }
 
         // Méthode pour transformer la réponse brute en dictionnaire (clé/valeur)
@@ -63,29 +87,56 @@ namespace TimeReference.Core.Services
 
             // La sortie peut être sur plusieurs lignes
             var lines = rawOutput.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            
+
             foreach (var line in lines)
             {
-                // Format typique : timecode=..., poll=..., noreply=...
-                // On sépare par les virgules
-                var parts = line.Split(',');
+                // Format typique : timecode="...", poll=..., noreply=...
+                // Découpe en respectant les guillemets (un timecode contient des virgules)
+                var parts = SplitRespectingQuotes(line);
                 foreach (var part in parts)
                 {
-                    var kv = part.Split('=');
+                    // Split limité à 2 : conserve les '=' éventuels dans la valeur
+                    var kv = part.Split(new[] { '=' }, 2);
                     if (kv.Length == 2)
                     {
-                        result[kv[0].Trim()] = kv[1].Trim();
+                        string value = kv[1].Trim();
+                        // On retire les guillemets englobants
+                        if (value.Length >= 2 && value.StartsWith('"') && value.EndsWith('"'))
+                        {
+                            value = value.Substring(1, value.Length - 2);
+                        }
+                        result[kv[0].Trim()] = value;
                     }
                 }
             }
             return result;
         }
 
-        // Méthodes de compatibilité pour ClockVarWindow
-        public string GetClockVar()
+        private static string[] SplitRespectingQuotes(string line)
         {
-            // Wrapper synchrone pour l'appel asynchrone (évite de bloquer l'UI directement)
-            return Task.Run(async () => await GetClockVarRawAsync()).GetAwaiter().GetResult();
+            var result = new List<string>();
+            var current = new StringBuilder();
+            bool inQuotes = false;
+
+            foreach (char c in line)
+            {
+                if (c == '"')
+                {
+                    inQuotes = !inQuotes;
+                    current.Append(c);
+                }
+                else if (c == ',' && !inQuotes)
+                {
+                    result.Add(current.ToString());
+                    current.Clear();
+                }
+                else
+                {
+                    current.Append(c);
+                }
+            }
+            result.Add(current.ToString());
+            return result.ToArray();
         }
 
         public string ExtractValue(string rawOutput, string key)
