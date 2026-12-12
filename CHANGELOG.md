@@ -2,6 +2,12 @@
 
 Tous les changements notables de ce projet sont documentés dans ce fichier.
 
+## [1.4.4] - 2026-12-12
+
+### Corrections
+
+- **Firmware : le numéro de série custom était écrasé par la lib TinyUSB**. `Adafruit_USBD_Device::begin()` (appelé par le core avant `setup()`) invoque `clearConfiguration()` qui remet le descripteur série à `null` — la valeur posée dans `initVariant()` disparaissait et la lib publiait l'ID de la flash. Désormais `setup()` force une nouvelle énumération : `detach()` → `setSerialDescriptor("TRN-FW-1.4.3")` → `attach()`. Firmware en v1.4.3 ; **reflash requis**.
+
 ## [1.4.3] - 2026-12-12
 
 ### Corrections

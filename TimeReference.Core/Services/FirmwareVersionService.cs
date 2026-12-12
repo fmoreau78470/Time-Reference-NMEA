@@ -16,7 +16,7 @@ namespace TimeReference.Core.Services;
 public class FirmwareVersionService
 {
     /// <summary>Version minimale attendue du firmware (TRN-FW-x.y.z).</summary>
-    public const string ExpectedMinimumVersion = "1.4.2";
+    public const string ExpectedMinimumVersion = "1.4.3";
 
     private const string SerialPrefix = "TRN-FW-";
     private const string Rp2040UsbVid = "VID_2E8A";
