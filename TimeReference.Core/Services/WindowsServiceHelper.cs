@@ -3,6 +3,7 @@
 using System;
 using System.ServiceProcess;
 using System.Runtime.Versioning;
+using Microsoft.Win32;
 
 namespace TimeReference.Core.Services
 {
@@ -107,6 +108,30 @@ namespace TimeReference.Core.Services
                 // Pour le service NTP, utiliser GetNtpServiceState() qui distingue
                 // ces cas ; ici on conserve la sémantique historique (null).
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// Indique si W32Time est réellement configuré pour synchroniser l'horloge.
+        /// Un W32Time démarré mais en Type=NoSync (configuration par défaut hors
+        /// domaine) ne discipline pas l'horloge et n'entre pas en conflit avec
+        /// le service Meinberg — il ne faut donc pas le signaler.
+        /// En cas d'échec de lecture, on reste conservateur (conflit présumé).
+        /// </summary>
+        public static bool IsW32TimeSyncing()
+        {
+            try
+            {
+                using (RegistryKey? key = Registry.LocalMachine.OpenSubKey(
+                    @"SYSTEM\CurrentControlSet\Services\W32Time\Parameters"))
+                {
+                    string? type = key?.GetValue("Type") as string;
+                    return !string.Equals(type, "NoSync", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch
+            {
+                return true;
             }
         }
 
