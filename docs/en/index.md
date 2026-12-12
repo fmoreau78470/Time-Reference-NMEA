@@ -50,7 +50,7 @@ The system relies on the synergy between three components:
 *   **Software Manual:** Installation, configuration, and use of the application.
 *   **FAQ & Troubleshooting:** Solutions to common problems.
 
-## 📰 Current version: 1.4.2
+## 📰 Current version: 1.4.3
 
 This release notably fixes the GPS timezone offset, adds support for multi-constellation frames (`$GNRMC`, `$GLRMC`...) aligned on PPS, hardens overall robustness (NMEA checksums, timeouts, PPS failsafe) and **automatically checks the RP2040 firmware version** at startup (warning when the firmware must be re-flashed). Full details are available in the [CHANGELOG](https://github.com/fmoreau78470/Time-Reference-NMEA/blob/main/CHANGELOG.md).
 
