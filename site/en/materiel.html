@@ -677,6 +677,39 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#multi-constellation-support-v140" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-constellation support (v1.4.0)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pps-failsafe-v140" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PPS failsafe (v1.4.0)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#automatic-firmware-version-check-v141" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Automatic firmware version check (v1.4.1)
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -926,6 +959,17 @@ NMEA data (sent via TX/RX) provides date and time, but with variable latency (Ji
 <li>As soon as the PPS strikes, it immediately sends the modified frame via USB.</li>
 </ol>
 <p>Result: Windows receives the time "12:00:01" at the exact microsecond when second 12:00:01 begins.</p>
+<h3 id="multi-constellation-support-v140">Multi-constellation support (v1.4.0)</h3>
+<p>The firmware now handles RMC frames from <strong>all GNSS talkers</strong> (<code>$GPRMC</code>, <code>$GNRMC</code>, <code>$GLRMC</code>, <code>$GARMC</code>, <code>$BDRMC</code>...). Receivers configured for multi-constellation output (standard on u-blox) therefore remain perfectly PPS-aligned, and the original talker is preserved in the reconstructed frame.</p>
+<h3 id="pps-failsafe-v140">PPS failsafe (v1.4.0)</h3>
+<p>If the PPS wire is defective or unplugged, the RMC frame was previously held forever: the PC stopped receiving any time without any warning. Since v1.4.0, the frame is sent after 1.5 s without a PPS edge. Exact alignment may be lost (time then relies on the serial stream only), but the time flow stays alive and the failure is immediately visible on the PC side.</p>
+<h3 id="automatic-firmware-version-check-v141">Automatic firmware version check (v1.4.1)</h3>
+<p>The firmware publishes its version in the <strong>USB serial number</strong> as <code>TRN-FW-x.y.z</code> (visible in Device Manager). The application reads this number via WMI at startup — even while <code>ntpd</code> holds the COM port — and compares it with the minimum expected version:</p>
+<ul>
+<li><strong>Up-to-date firmware</strong>: recorded in the application logs.</li>
+<li><strong>Outdated firmware</strong>: a warning dialog asks the user to re-flash the firmware (aligned PPS mode and IQT analysis may be incorrect with an older firmware).</li>
+<li><strong>Version undeterminable</strong> (RP2040 not detected, or firmware older than v1.4.1 which did not report its version): a warning recommends updating the firmware.</li>
+</ul>
 
 
 

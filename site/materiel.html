@@ -677,6 +677,39 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#compatibilite-multi-constellations-v140" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compatibilité multi-constellations (v1.4.0)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#filet-de-securite-pps-v140" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Filet de sécurité PPS (v1.4.0)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#verification-automatique-de-la-version-du-firmware-v141" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vérification automatique de la version du firmware (v1.4.1)
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -926,6 +959,17 @@ Les données NMEA (envoyées via TX/RX) fournissent la date et l'heure, mais ave
 <li>Dès que le PPS claque, il envoie immédiatement la trame modifiée via USB.</li>
 </ol>
 <p>Résultat : Windows reçoit l'heure "12:00:01" à la microseconde exacte où la seconde 12:00:01 commence.</p>
+<h3 id="compatibilite-multi-constellations-v140">Compatibilité multi-constellations (v1.4.0)</h3>
+<p>Le firmware traite désormais les trames RMC de <strong>tous les talkers GNSS</strong> (<code>$GPRMC</code>, <code>$GNRMC</code>, <code>$GLRMC</code>, <code>$GARMC</code>, <code>$BDRMC</code>...). Les récepteurs configurés en sorties multi-constellations (standard sur u-blox) restent donc parfaitement alignés sur le PPS, et le talker d'origine est conservé dans la trame reconstruite.</p>
+<h3 id="filet-de-securite-pps-v140">Filet de sécurité PPS (v1.4.0)</h3>
+<p>Si le fil PPS est défectueux ou débranché, la trame RMC était auparavant retenue indéfiniment : le PC ne recevait plus aucune heure sans le signaler. Depuis la v1.4.0, la trame est envoyée après 1,5 s sans front PPS. L'alignement exact peut être perdu (l'heure ne repose plus que sur le flux série), mais le flux d'heure reste vivant et la panne est immédiatement visible côté PC.</p>
+<h3 id="verification-automatique-de-la-version-du-firmware-v141">Vérification automatique de la version du firmware (v1.4.1)</h3>
+<p>Le firmware publie sa version dans le <strong>numéro de série USB</strong> sous la forme <code>TRN-FW-x.y.z</code> (visible dans le Gestionnaire de périphériques). L'application lit ce numéro via WMI au démarrage — même quand le port COM est occupé par <code>ntpd</code> — et le compare à la version minimale attendue :</p>
+<ul>
+<li><strong>Firmware à jour</strong> : information enregistrée dans les logs.</li>
+<li><strong>Firmware obsolète</strong> : une fenêtre d'avertissement invite à reflasher le firmware (le mode PPS aligné et l'analyse IQT peuvent être incorrects avec un ancien firmware).</li>
+<li><strong>Version indéterminable</strong> (RP2040 non détecté, ou firmware antérieur à v1.4.1 qui ne publiait pas sa version) : avertissement conseillant la mise à jour du firmware.</li>
+</ul>
 
 
 
