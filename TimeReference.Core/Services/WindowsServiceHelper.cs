@@ -112,6 +112,31 @@ namespace TimeReference.Core.Services
         }
 
         /// <summary>
+        /// Arrête un service puis le désactive (Start=SERVICE_DISABLED) pour
+        /// éviter son redémarrage au reboot ou par déclencheur.
+        /// Nécessite des droits d'administrateur.
+        /// </summary>
+        public static void StopAndDisableService(string serviceName)
+        {
+            using (ServiceController service = new ServiceController(serviceName))
+            {
+                if (service.Status != ServiceControllerStatus.Stopped)
+                {
+                    service.Stop();
+                    service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(15));
+                }
+            }
+
+            // ServiceController ne permet pas de modifier le type de démarrage :
+            // on écrit Start=4 (SERVICE_DISABLED) directement dans le registre.
+            using (RegistryKey? key = Registry.LocalMachine.OpenSubKey(
+                @"SYSTEM\CurrentControlSet\Services\" + serviceName, writable: true))
+            {
+                key?.SetValue("Start", 4, RegistryValueKind.DWord);
+            }
+        }
+
+        /// <summary>
         /// Indique si W32Time est réellement configuré pour synchroniser l'horloge.
         /// Un W32Time démarré mais en Type=NoSync (configuration par défaut hors
         /// domaine) ne discipline pas l'horloge et n'entre pas en conflit avec

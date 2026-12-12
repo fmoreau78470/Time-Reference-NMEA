@@ -213,7 +213,7 @@ public partial class MainWindow : Window
 
             this.Activate();
 
-            if (!CheckPrerequisites())
+            if (!await CheckPrerequisites())
             {
                 Application.Current.Shutdown();
                 return;
@@ -431,37 +431,9 @@ public partial class MainWindow : Window
             }
         }
 
-    private bool CheckPrerequisites()
+    private async Task<bool> CheckPrerequisites()
     {
-        // 1. Vérifier si W32Time est actif (ce qui suggère que NTP Meinberg n'est pas le maître)
-        // Un W32Time démarré mais non synchronisé (Type=NoSync, défaut hors domaine)
-        // ne discipline pas l'horloge : pas de conflit réel avec Meinberg.
-        try
-        {
-            var w32Status = WindowsServiceHelper.GetStatus("W32Time");
-            bool w32Syncing = WindowsServiceHelper.IsW32TimeSyncing();
-            if (w32Status == ServiceControllerStatus.Running && !w32Syncing)
-            {
-                Logger.Info("W32Time est démarré mais non synchronisé (Type=NoSync) : pas de conflit avec Meinberg.");
-            }
-            if (w32Status == ServiceControllerStatus.Running && w32Syncing)
-            {
-                var result = MessageBox.Show(
-                    TranslationManager.Instance["MSG_W32TIME_ACTIVE"],
-                    TranslationManager.Instance["TITLE_TIME_SERVICE_CONFLICT"],
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Error);
-
-                if (result == MessageBoxResult.Yes)
-                {
-                    Process.Start(new ProcessStartInfo(_config.MeinbergUrl) { UseShellExecute = true });
-                }
-                return false;
-            }
-        }
-        catch { /* Ignorer si W32Time n'existe pas */ }
-
-        // 2. Vérifier si le service NTP existe
+        // 1. Vérifier si le service NTP existe
         // Détection robuste : on ne bloque que si l'absence est CONFIRMÉE.
         // Un statut indéterminé (accès refusé, SCM indisponible) ne doit pas
         // être interprété comme « NTP non installé ».
@@ -483,6 +455,53 @@ public partial class MainWindow : Window
                 Process.Start(new ProcessStartInfo(_config.MeinbergUrl) { UseShellExecute = true });
             }
             return false;
+        }
+
+        // 2. Vérifier si W32Time est actif (conflit potentiel avec Meinberg)
+        // Un W32Time démarré mais non synchronisé (Type=NoSync, défaut hors
+        // domaine) ne discipline pas l'horloge : pas de conflit réel.
+        bool ShowW32TimeConflict()
+        {
+            var result = MessageBox.Show(
+                TranslationManager.Instance["MSG_W32TIME_ACTIVE"],
+                TranslationManager.Instance["TITLE_TIME_SERVICE_CONFLICT"],
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Error);
+
+            if (result == MessageBoxResult.Yes)
+            {
+                Process.Start(new ProcessStartInfo(_config.MeinbergUrl) { UseShellExecute = true });
+            }
+            return false;
+        }
+
+        try
+        {
+            var w32Status = WindowsServiceHelper.GetStatus("W32Time");
+            if (w32Status == ServiceControllerStatus.Running)
+            {
+                if (ntpState.Presence == ServicePresence.Installed)
+                {
+                    // Le service Meinberg est actif : W32Time ne doit pas
+                    // discipliner l'horloge. Arrêt et désactivation automatiques.
+                    Logger.Info("W32Time est démarré alors que le service NTP (Meinberg) est actif : arrêt et désactivation de W32Time.");
+                    await Task.Run(() => WindowsServiceHelper.StopAndDisableService("W32Time"));
+                    Logger.Info("W32Time arrêté et désactivé : Meinberg est maître de l'horloge.");
+                }
+                else if (WindowsServiceHelper.IsW32TimeSyncing())
+                {
+                    return ShowW32TimeConflict();
+                }
+                else
+                {
+                    Logger.Info("W32Time est démarré mais non synchronisé (Type=NoSync) : pas de conflit avec Meinberg.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Gestion de W32Time : {ex.Message}");
+            return ShowW32TimeConflict();
         }
 
         return true;
