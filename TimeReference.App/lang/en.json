@@ -227,6 +227,7 @@
   "MSG_DELETE_CURRENT_LOG_ERROR": "Cannot delete current log file.",
   "TITLE_WARNING": "Warning",
   "MSG_CONFIRM_DELETE": "Delete {0}?",
-  "FW_OUTDATED_MSG": "The detected RP2040 firmware (v{0}) is older than the required version (v{1}).\\n\\nPlease flash the latest firmware, otherwise operation (aligned PPS mode, IQT) may be incorrect.",
-  "FW_UNKNOWN_MSG": "The RP2040 firmware version could not be determined (RP2040 not detected, or firmware older than v{0} which does not report its version).\\n\\nA firmware update is recommended."
+  "FW_OUTDATED_MSG": "The detected RP2040 firmware (v{0}) is older than the required version (v{1}).\n\nPlease flash the latest firmware, otherwise operation (aligned PPS mode, IQT) may be incorrect.",
+  "FW_NOT_CONNECTED_MSG": "No RP2040 was detected on the COM ports.\n\nCheck the USB cable and the interface connection, then restart the application.",
+  "FW_OLD_FW_MSG": "The RP2040 interface (port {0}) is connected, but its firmware is older than v{1} and does not report its version.\n\nThe firmware must be updated: re-flash it with the Stratum0_v{1}.uf2 file available on the GitHub Releases page."
 }

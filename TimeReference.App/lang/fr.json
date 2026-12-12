@@ -89,8 +89,7 @@
   "MSG_INVALID_BAUD": "La valeur du débit (baud rate) n'est pas valide.",
   "MSG_INVALID_FUDGE": "La valeur de la compensation (fudge) n'est pas valide.",
   "FW_UPDATE_TITLE": "Mise à jour du firmware",
-  "FW_OUTDATED_MSG": "Le firmware RP2040 détecté (v{0}) est antérieur à la version requise (v{1}).\\n\\nVeuillez reflasher le firmware avec la dernière version, sinon le fonctionnement (mode PPS aligné, IQT) peut être incorrect.",
-  "FW_UNKNOWN_MSG": "La version du firmware RP2040 n'a pas pu être déterminée (RP2040 non détecté, ou firmware antérieur à v{0} qui ne publie pas sa version).\\n\\nLa mise à jour du firmware est recommandée.",
+  "FW_OUTDATED_MSG": "Le firmware RP2040 détecté (v{0}) est antérieur à la version requise (v{1}).\n\nVeuillez reflasher le firmware avec la dernière version, sinon le fonctionnement (mode PPS aligné, IQT) peut être incorrect.",
   "MSG_LINK_ERROR": "Impossible d'ouvrir le lien : {0}",
   "DLG_NTP_FILE_TITLE": "Sélectionner le fichier ntp.conf",
   "CALIB_TITLE": "Etalonnage de la compensation du retard",
@@ -236,5 +235,7 @@
   "LBL_OFFSET_MIN": "Min : {0:F6} s",
   "LBL_OFFSET_MAX": "Max : {0:F6} s",
   "LBL_OFFSET_AVG": "Moy : {0:F6} s",
-  "LBL_OFFSET_MED": "Méd : {0:F6} s"
+  "LBL_OFFSET_MED": "Méd : {0:F6} s",
+  "FW_NOT_CONNECTED_MSG": "Aucun RP2040 n'a été détecté sur les ports COM.\n\nVérifiez le câble USB et le branchement de l'interface, puis relancez l'application.",
+  "FW_OLD_FW_MSG": "L'interface RP2040 (port {0}) est connectée, mais son firmware est antérieur à la v{1} et ne publie pas sa version.\n\nLe firmware doit être mis à jour : reflashez-le avec le fichier Stratum0_v{1}.uf2 disponible sur la page GitHub Releases."
 }

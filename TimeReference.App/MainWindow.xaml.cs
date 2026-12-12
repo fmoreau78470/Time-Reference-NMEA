@@ -356,6 +356,8 @@ public partial class MainWindow : Window
     /// <summary>
     /// Vérifie la version du firmware RP2040 via son numéro de série USB et
     /// informe l'utilisateur s'il doit être mis à jour. Ne bloque jamais le démarrage.
+    /// Trois cas distincts : RP2040 non détecté, RP2040 détecté avec firmware
+    /// ancien (sans version publiée), et firmware obsolète (version < minimale).
     /// </summary>
     private async Task CheckFirmwareVersionAsync()
     {
@@ -363,10 +365,18 @@ public partial class MainWindow : Window
         {
             var firmware = await Task.Run(() => _firmwareVersionService.GetConnectedFirmware());
 
-            if (firmware == null || firmware.Version == null)
+            if (firmware == null)
             {
-                Logger.Warning($"Version du firmware inconnue (RP2040 non détecté ou firmware antérieur à v{FirmwareVersionService.ExpectedMinimumVersion}). Mise à jour du firmware recommandée.");
-                MessageBox.Show(string.Format(TranslationManager.Instance["FW_UNKNOWN_MSG"], FirmwareVersionService.ExpectedMinimumVersion),
+                Logger.Info("Aucun RP2040 détecté sur les ports COM (vérification du firmware ignorée).");
+                MessageBox.Show(TranslationManager.Instance["FW_NOT_CONNECTED_MSG"],
+                    TranslationManager.Instance["FW_UPDATE_TITLE"], MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            if (firmware.Version == null)
+            {
+                Logger.Warning($"RP2040 détecté (port {firmware.PortName ?? "?"}) avec un firmware antérieur à v{FirmwareVersionService.ExpectedMinimumVersion} qui ne publie pas sa version. Mise à jour du firmware nécessaire.");
+                MessageBox.Show(string.Format(TranslationManager.Instance["FW_OLD_FW_MSG"], firmware.PortName ?? "?", FirmwareVersionService.ExpectedMinimumVersion),
                     TranslationManager.Instance["FW_UPDATE_TITLE"], MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }

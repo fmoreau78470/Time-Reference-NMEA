@@ -135,8 +135,9 @@ Si le fil PPS est défectueux ou débranché, la trame RMC était auparavant ret
 
 ### Vérification automatique de la version du firmware (v1.4.1)
 
-Le firmware publie sa version dans le **numéro de série USB** sous la forme `TRN-FW-x.y.z` (visible dans le Gestionnaire de périphériques). L'application lit ce numéro via WMI au démarrage — même quand le port COM est occupé par `ntpd` — et le compare à la version minimale attendue :
+Le firmware publie sa version dans le **numéro de série USB** sous la forme `TRN-FW-x.y.z` (visible dans le Gestionnaire de périphériques). L'application lit ce numéro via WMI au démarrage — même quand le port COM est occupé par `ntpd` — et le compare à la version minimale attendue. Trois cas sont distingués :
 
 - **Firmware à jour** : information enregistrée dans les logs.
-- **Firmware obsolète** : une fenêtre d'avertissement invite à reflasher le firmware (le mode PPS aligné et l'analyse IQT peuvent être incorrects avec un ancien firmware).
-- **Version indéterminable** (RP2040 non détecté, ou firmware antérieur à v1.4.1 qui ne publiait pas sa version) : avertissement conseillant la mise à jour du firmware.
+- **RP2040 connecté mais firmware ancien** (identifié par son VID USB 2E8A, antérieur à v1.4.1 donc sans version publiée) : avertissement invitant à reflasher le firmware (fichier `.uf2` disponible sur la page GitHub Releases).
+- **Firmware obsolète** (version publiée inférieure au minimum requis) : avertissement de reflash — le mode PPS aligné et l'analyse IQT peuvent être incorrects avec un ancien firmware.
+- **Aucun RP2040 détecté** : simple information invitant à vérifier le câble USB (information aussi visible dans les logs).

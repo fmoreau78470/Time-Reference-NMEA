@@ -2,6 +2,14 @@
 
 Tous les changements notables de ce projet sont documentés dans ce fichier.
 
+## [1.4.2] - 2026-12-12
+
+### Corrections
+
+- **Message de mise à jour firmware** : les `\n` littéraux étaient affichés dans la fenêtre d'avertissement (échappement incorrect dans les fichiers de langue) — de vrais sauts de ligne désormais.
+- **Trois cas distincts à la vérification du firmware** : RP2040 non détecté (information), RP2040 détecté avec firmware ancien sans version publiée (avertissement), firmware obsolète version < 1.4.1 (avertissement). La détection d'un RP2040 ancien s'appuie sur son VID USB (2E8A), lisible via WMI.
+- Version minimale du firmware portée à 1.4.1 (première version publiant sa version dans le numéro de série USB).
+
 ## [1.4.1] - 2026-12-12
 
 ### Fonctionnalités

@@ -139,8 +139,9 @@ If the PPS wire is defective or unplugged, the RMC frame was previously held for
 
 ### Automatic firmware version check (v1.4.1)
 
-The firmware publishes its version in the **USB serial number** as `TRN-FW-x.y.z` (visible in Device Manager). The application reads this number via WMI at startup — even while `ntpd` holds the COM port — and compares it with the minimum expected version:
+The firmware publishes its version in the **USB serial number** as `TRN-FW-x.y.z` (visible in Device Manager). The application reads this number via WMI at startup — even while `ntpd` holds the COM port — and compares it with the minimum expected version. Three cases are distinguished:
 
 - **Up-to-date firmware**: recorded in the application logs.
-- **Outdated firmware**: a warning dialog asks the user to re-flash the firmware (aligned PPS mode and IQT analysis may be incorrect with an older firmware).
-- **Version undeterminable** (RP2040 not detected, or firmware older than v1.4.1 which did not report its version): a warning recommends updating the firmware.
+- **RP2040 connected but old firmware** (identified by its USB VID 2E8A, older than v1.4.1 so without a published version): a warning asks the user to re-flash the firmware (`.uf2` file available on the GitHub Releases page).
+- **Outdated firmware** (published version below the required minimum): a re-flash warning — aligned PPS mode and IQT analysis may be incorrect with an older firmware.
+- **No RP2040 detected**: simple information asking to check the USB cable (also visible in the logs).

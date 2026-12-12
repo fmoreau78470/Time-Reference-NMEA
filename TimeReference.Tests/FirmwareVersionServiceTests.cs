@@ -7,7 +7,7 @@ public class FirmwareVersionServiceTests
 {
     [Theory]
     [InlineData("1.3.3", true)]
-    [InlineData("1.4.0", false)]
+    [InlineData("1.4.0", true)]
     [InlineData("1.4.1", false)]
     [InlineData("2.0.0", false)]
     [InlineData("inconnue", false)]
