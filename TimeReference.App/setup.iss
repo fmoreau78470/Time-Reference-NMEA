@@ -2,12 +2,12 @@
 
 [Setup]
 AppName=Time Reference NMEA
-AppVersion=1.4.2
+AppVersion=1.4.3
 AppPublisher=Votre Nom
 DefaultDirName={autopf}\Time Reference NMEA
 DefaultGroupName=Time Reference NMEA
 OutputDir=Installer
-OutputBaseFilename=TimeReferenceNMEA_Setup_v1.4.2
+OutputBaseFilename=TimeReferenceNMEA_Setup_v1.4.3
 Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=admin
@@ -24,7 +24,7 @@ Source: "bin\Release\net8.0-windows\win-x64\publish\*"; DestDir: "{app}"; Exclud
 Source: "bin\Release\net8.0-windows\win-x64\publish\config.json"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "..\site\*"; DestDir: "{app}\site"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Firmware RP2040 pré-compilé : glisser-déposer ce fichier sur le RP2040 en mode BOOTSEL
-Source: "Installer\Stratum0_v1.4.1.uf2"; DestDir: "{app}\firmware"; Flags: ignoreversion
+Source: "Installer\Stratum0_v1.4.2.uf2"; DestDir: "{app}\firmware"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Time Reference NMEA"; Filename: "{app}\TimeReference.App.exe"
@@ -50,6 +50,7 @@ en.AdditionalIcons=Additional icons:
 
 fr.LaunchApp=Lancer l'application
 en.LaunchApp=Launch the application
+
 
 
 

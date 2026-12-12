@@ -2,6 +2,13 @@
 
 Tous les changements notables de ce projet sont documentés dans ce fichier.
 
+## [1.4.3] - 2026-12-12
+
+### Corrections
+
+- **Firmware : le numéro de série USB n'était jamais publié**. Le core arduino-pico initialise TinyUSB (descripteurs figés) **avant** `setup()` ; `setSerialDescriptor()` y était donc inerte. La version est désormais publiée dans `initVariant()`, appelée par le core avant l'init USB, via un littéral unique `"TRN-FW-" FW_VERSION` (pointeur stable). Le firmware passe en v1.4.2.
+- **Application : lecture du numéro de série au mauvais endroit**. Pour un périphérique composite, le numéro de série USB figure dans le DeviceID du **périphérique parent** (`USB\VID_2E8A&PID_0003\TRN-FW-x.y.z`), pas des interfaces COM (`...&MI_00\6&...`). Le service analyse désormais le parent et les interfaces (validated sur matériel réel) ; version minimale attendue portée à 1.4.2.
+
 ## [1.4.2] - 2026-12-12
 
 ### Corrections

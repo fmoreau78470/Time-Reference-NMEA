@@ -202,7 +202,7 @@ if errorlevel 1 (
     echo [ERREUR] Compilation du firmware echouee.
     exit /b 1
 )
-for /f "tokens=3" %%a in ('findstr /c:"const char* FW_VERSION" src\Stratum0.cpp') do set "FWV=%%~a"
+for /f "tokens=3" %%a in ('findstr /c:"#define FW_VERSION" src\Stratum0.cpp') do set "FWV=%%~a"
 set "FWV=%FWV:;=%"
 set "FWV=%FWV:"=%"
 copy /y ".pio\build\waveshare_rp2040_zero\firmware.uf2" "..\..\TimeReference.App\Installer\Stratum0_v%FWV%.uf2" >nul

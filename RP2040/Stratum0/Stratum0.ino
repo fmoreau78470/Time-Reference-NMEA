@@ -11,7 +11,19 @@ const int PPS_PIN = 2;       // Le fil PPS du GPS va sur GP2 (Pin 3)
 
 // Version du firmware : publiée dans le numéro de série USB (TRN-FW-x.y.z)
 // et lue par l'application Windows pour détecter les firmwares obsolètes.
-const char* FW_VERSION = "1.4.1";
+// Macro (et non const char*) pour permettre la concaténation de littéraux ci-dessous.
+#define FW_VERSION "1.4.2"
+
+// Numéro de série USB : littéral unique construit à la compilation
+// (pointeur stable toute la vie du programme, lu à chaque requête descripteur).
+const char* USB_SERIAL_NUMBER = "TRN-FW-" FW_VERSION;
+
+// Appelée par le core arduino-pico AVANT TinyUSB_Device_Init (main.cpp) :
+// c'est le seul endroit où les descripteurs USB peuvent être modifiés.
+// Fait dans setup() => trop tard, l'appareil est déjà énuméré sans numéro de série.
+void initVariant() {
+    USBDevice.setSerialDescriptor(USB_SERIAL_NUMBER);
+}
 
 // Objet USB CDC standard
 Adafruit_USBD_CDC GpsUSB;
@@ -104,12 +116,6 @@ void flushPendingRmc() {
 }
 
 void setup() {
-    // Publication de la version du firmware dans le numéro de série USB
-    // (lisible par l'application Windows via WMI, même quand le port COM est occupé par ntpd)
-    char serialNumber[32];
-    snprintf(serialNumber, sizeof(serialNumber), "TRN-FW-%s", FW_VERSION);
-    USBDevice.setSerialDescriptor(serialNumber);
-
     // Initialisation du port USB
     GpsUSB.begin(115200);
     
